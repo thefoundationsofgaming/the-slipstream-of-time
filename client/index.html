@@ -5,12 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>THE SLIPSTREAM OF TIME</title>
   <link rel="stylesheet" href="/styles/main.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.1/babylon.js"></script>
   <script type="module" src="/js/main.js"></script>
 </head>
 <body>
   <div id="backdrop" aria-hidden="true"></div>
-  <canvas id="world" aria-hidden="true"></canvas>
   <main class="start-shell" id="start-screen">
     <section data-view="landing" aria-labelledby="game-title" hidden>
       <h1 id="game-title">THE SLIPSTREAM OF TIME</h1>
@@ -18,6 +16,8 @@
       <nav class="start-menu" aria-label="Start menu" data-arrows>
         <button type="button" data-open="signin" data-focus>Sign In</button>
         <button type="button" data-open="signup">Create Account</button>
+        <button type="button" data-open="settings">Settings</button>
+        <button type="button" data-open="exit">Exit</button>
       </nav>
       <p class="start-credit">Designed and Made by Relic &amp; Ember Studios</p>
       <p id="landing-note" role="status"></p>
@@ -64,6 +64,34 @@
       <p id="character-error" class="start-error" role="alert"></p>
       <div class="start-actions"><button id="enter-world" type="button" disabled>ENTER WORLD</button></div>
       <p id="world-note" class="start-muted" role="status"></p>
+    </section>
+    <section class="start-card" data-view="settings" aria-labelledby="settings-title" hidden>
+      <h2 id="settings-title" tabindex="-1" data-focus>Settings</h2>
+      <div class="title-settings">
+        <label for="backdrop-setting">Backdrop</label>
+        <select id="backdrop-setting">
+          <option value="random">Random</option>
+          <option value="one-world-three-eras">One World, Three Eras</option>
+          <option value="the-watchtower-remembers">The Watchtower Remembers</option>
+          <option value="the-torn-sky">The Torn Sky</option>
+        </select>
+        <label for="motion-setting">Motion</label>
+        <select id="motion-setting">
+          <option value="on">Fades on</option>
+          <option value="off">Fades off</option>
+        </select>
+      </div>
+      <p class="start-muted">Sound and controls will arrive as the game grows.</p>
+      <p id="settings-note" class="start-muted" role="status"></p>
+      <div class="start-actions"><button type="button" data-back>Back</button></div>
+    </section>
+    <section class="start-card" data-view="exit" aria-labelledby="exit-title" hidden>
+      <h2 id="exit-title">Leave the Slipstream?</h2>
+      <div class="start-actions" data-arrows>
+        <button type="button" id="leave-title">Leave</button>
+        <button type="button" data-back data-focus>Stay</button>
+      </div>
+      <p id="exit-note" class="start-muted" role="status"></p>
     </section>
     <p id="health" role="status">Checking server…</p>
   </main>
