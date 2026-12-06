@@ -17,6 +17,10 @@ db.exec(`
     email TEXT NOT NULL COLLATE NOCASE,
     salt BLOB NOT NULL, hash BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY NOT NULL, account_id INTEGER NOT NULL REFERENCES accounts(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
   CREATE TABLE IF NOT EXISTS characters (
     id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id),
     name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -37,6 +41,9 @@ const getAccount = db.prepare('SELECT id, username, salt, hash FROM accounts WHE
 const insertCharacter = db.prepare('INSERT INTO characters (account_id, name) VALUES (?, ?)');
 const listCharacters = db.prepare('SELECT id, name, created_at, data FROM characters WHERE account_id = ? ORDER BY id');
 const getCharacter = db.prepare('SELECT id, name, created_at, data FROM characters WHERE account_id = ? AND id = ?');
+const insertSession = db.prepare('INSERT INTO sessions (token, account_id) VALUES (?, ?)');
+const getSessionAccount = db.prepare('SELECT accounts.id, accounts.username FROM sessions JOIN accounts ON accounts.id = sessions.account_id WHERE sessions.token = ?');
+const deleteSession = db.prepare('DELETE FROM sessions WHERE token = ?');
 const dummySalt = randomBytes(16);
 const dummyHash = Buffer.alloc(64);
 
@@ -93,3 +100,17 @@ export function listCharactersForAccount(accountId) { return listCharacters.all(
 
 /** Release the SQLite handle before test teardown deletes its temporary directory. */
 export function closeDatabase() { db.close(); }
+/** Persist a bearer token for an authenticated account. */
+export function createSession(token, accountId) {
+  insertSession.run(token, accountId);
+}
+
+/** Resolve a session to its current account identity, or undefined. */
+export function getAccountForSession(token) {
+  return getSessionAccount.get(token);
+}
+
+/** Revoke a session, reporting whether the token was active. */
+export function revokeSession(token) {
+  return deleteSession.run(token).changes === 1;
+}
