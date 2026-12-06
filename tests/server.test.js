@@ -45,12 +45,12 @@ test('health returns the service identity', async () => {
 });
 
 /** Send JSON and optionally act as an authenticated player. */
-function request(path, body, token) {
+function request(path, body, token, method = body === undefined ? 'GET' : 'POST') {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
   return fetch(base + '/api/' + path, {
-    method: body === undefined ? 'GET' : 'POST', headers, body: JSON.stringify(body),
+    method, headers, body: JSON.stringify(body),
   });
 }
 
@@ -196,4 +196,46 @@ test('a bearer survives a fresh server on the same SQLite directory', async () =
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { username: player.username });
   });
+});
+
+async function createTestCharacter(token, name) {
+  const response = await request('characters', { name }, token);
+  assert.equal(response.status, 201);
+  return response.json();
+}
+
+const removeCharacter = (id, token) => request('characters/' + id, undefined, token, 'DELETE');
+
+test('an owner can delete a character and it disappears from the roster', async () => {
+  const token = await signIn(a);
+  const row = await createTestCharacter(token, 'Willow');
+  const removed = await removeCharacter(row.id, token);
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { ok: true });
+  const roster = await request('characters', undefined, token);
+  assert.equal(roster.status, 200);
+  assert.ok(!(await roster.json()).some(character => character.id === row.id));
+  const missing = await removeCharacter(row.id, token);
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { error: 'Character not found' });
+});
+
+test('deleting a foreign character returns not found and leaves it intact', async () => {
+  const other = await signIn(a);
+  const owner = await signIn(b);
+  const row = await createTestCharacter(owner, 'Hazel');
+  const denied = await removeCharacter(row.id, other);
+  assert.equal(denied.status, 404);
+  assert.deepEqual(await denied.json(), { error: 'Character not found' });
+  const roster = await request('characters', undefined, owner);
+  assert.equal(roster.status, 200);
+  assert.deepEqual((await roster.json()).find(character => character.id === row.id), row);
+});
+
+test('character deletion requires a valid bearer', async () => {
+  for (const token of [undefined, '0'.repeat(64)]) {
+    const denied = await removeCharacter(1, token);
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers.get('WWW-Authenticate'), 'Bearer');
+  }
 });
