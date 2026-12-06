@@ -1,20 +1,22 @@
 /** @file JSON signup and signin endpoints; session identity never comes from the client body. */
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
-import { createAccount, getAccountByUsername, verifyPassword } from '../storage/db.js';
+import { createAccount, createSession, getAccountByUsername, getAccountForSession, revokeSession, verifyPassword } from '../storage/db.js';
 
 export const accounts = Router();
-// Sessions are in memory by design for this scaffold, as on the studio's other server.
-// Restarting the process requires signing in again.
-const sessions = new Map();
+
+/** Extract the opaque token without trusting client-supplied identity. */
+function tokenForBearer(header) {
+  return /^Bearer ([a-f0-9]{64})$/i.exec(header ?? '')?.[1];
+}
 
 /** Parse the session header and resolve its server-owned identity.
  * @param {string|undefined} header Authorization header.
  * @returns {{id:number, username:string}|undefined} Authenticated identity, if any.
  */
 function identityForBearer(header) {
-  const match = /^Bearer ([a-f0-9]{64})$/i.exec(header ?? '');
-  return match ? sessions.get(match[1]) : undefined;
+  const token = tokenForBearer(header);
+  return token ? getAccountForSession(token) : undefined;
 }
 
 /** Resolve a bearer token to the account ID used for character ownership.
@@ -62,7 +64,16 @@ accounts.post('/signin', async (request, response) => {
   const account = getAccountByUsername(username);
   if (!(await verifyPassword(account, password))) return response.status(401).json({ error: 'Invalid credentials' });
   const token = randomBytes(32).toString('hex');
-  // Keep only public identity and the internal ownership key, never verifier material.
-  sessions.set(token, { id: account.id, username: account.username });
+  createSession(token, account.id);
   return response.set('Cache-Control', 'no-store').json({ token });
+});
+
+accounts.post('/signout', (request, response) => {
+  const token = tokenForBearer(request.get('Authorization'));
+  response.set('Cache-Control', 'no-store');
+  // Delete in one step so only an active session can be signed out.
+  if (!token || !revokeSession(token)) {
+    return response.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'Authentication required' });
+  }
+  return response.json({ ok: true });
 });
