@@ -53,3 +53,10 @@ The world is one object wearing many eras. Everything persists across slips: the
 - Era roster growth beyond the launch three.
 - Business and money questions: deferred entirely, the owner's word.
 - Relationship to the RPG Foundation: the Foundation is paused and nothing is presumed; no ruling yet on whether this game is built with it, on it, or beside it.
+
+## STORAGE (ruling, December 6, 2026)
+
+- Storage is SQLite across the board at first: canon data, saves, accounts, everything. No separate database engine while the project is young.
+- One hard rule from day one: all storage talks through a single data-access layer. No direct database calls scattered through game code. Game code asks the seam; the seam talks to SQLite.
+- Why: when real servers are purchased and the shared world needs heavier lifting, the swap to a heavier database (Postgres or similar) happens in one room, not a rewrite. The seam is the upgrade path.
+- Heavier server infrastructure is deliberately deferred until it can be purchased and run for real. Until then, SQLite carries everything.
