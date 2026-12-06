@@ -1,7 +1,7 @@
 /** @file Character routes use only authenticated identity for every ownership decision. */
 import { Router } from 'express';
 import { accountForBearer } from './accounts.js';
-import { createCharacter, listCharactersForAccount } from '../storage/db.js';
+import { createCharacter, deleteCharacterForAccount, listCharactersForAccount } from '../storage/db.js';
 
 export const characters = Router();
 characters.use((request, response, next) => {
@@ -23,4 +23,15 @@ characters.post('/', (request, response) => {
 
 characters.get('/', (_request, response) => {
   response.set('Cache-Control', 'no-store').json(listCharactersForAccount(response.locals.accountId));
+});
+
+characters.delete('/:id', (request, response) => {
+  const id = Number(request.params.id);
+  response.set('Cache-Control', 'no-store');
+  // Missing and foreign IDs intentionally share the same response.
+  if (!/^[1-9]\d*$/.test(request.params.id) || !Number.isSafeInteger(id) ||
+      !deleteCharacterForAccount(response.locals.accountId, id)) {
+    return response.status(404).json({ error: 'Character not found' });
+  }
+  return response.json({ ok: true });
 });
