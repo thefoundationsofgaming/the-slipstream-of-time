@@ -11,56 +11,61 @@
 <body>
   <div id="backdrop" aria-hidden="true"></div>
   <canvas id="world" aria-hidden="true"></canvas>
-  <main>
-    <h1>THE SLIPSTREAM OF TIME</h1>
-    <p>Designed and Made by Relic &amp; Ember Studios</p>
-    <p id="health" role="status">Checking server…</p>
-    <section class="account-panel" id="accounts" aria-label="Player accounts" hidden>
-      <div id="credentials">
-        <h2 id="account-mode">Sign in</h2>
-        <form id="account-form" aria-labelledby="account-mode">
-          <label for="username">Username</label>
-          <input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" title="Use 3 to 32 letters, digits, or underscores">
-          <label for="signup-email" hidden>Email</label>
-          <input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required disabled hidden>
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
-          <button id="account-submit" type="submit">Sign in</button>
-        </form>
-        <button id="account-toggle" type="button">Create an account instead</button>
-      </div>
-      <div id="characters" hidden>
-        <h2>Characters</h2>
-        <p id="signed-in" tabindex="-1"></p>
-        <p id="empty-characters" hidden>No characters yet.</p>
-        <ul id="character-list" aria-label="Your characters"></ul>
-        <button id="reload-characters" type="button" hidden>Retry loading characters</button>
-        <form id="character-form">
-          <label for="character-name">New character name</label>
-          <input id="character-name" name="character-name" required maxlength="48">
-          <button type="submit">Create character</button>
-        </form>
-        <button id="sign-out" type="button">Sign out</button>
-      </div>
-      <p id="account-error" role="alert"></p>
-      <p id="account-status" role="status"></p>
+  <main class="start-shell" id="start-screen">
+    <section data-view="landing" aria-labelledby="game-title" hidden>
+      <h1 id="game-title">THE SLIPSTREAM OF TIME</h1>
+      <p class="start-tagline">We wake worlds.</p>
+      <nav class="start-menu" aria-label="Start menu" data-arrows>
+        <button type="button" data-open="signin" data-focus>Sign In</button>
+        <button type="button" data-open="signup">Create Account</button>
+      </nav>
+      <p class="start-credit">Designed and Made by Relic &amp; Ember Studios</p>
+      <p id="landing-note" role="status"></p>
     </section>
+    <section class="start-card" data-view="signin" aria-labelledby="signin-title" hidden>
+      <h2 id="signin-title">Sign In</h2>
+      <form id="signin-form">
+        <label for="signin-username">Username</label>
+        <input id="signin-username" name="username" autocomplete="username" required maxlength="32" data-focus>
+        <label for="signin-password">Password</label>
+        <input id="signin-password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+        <p id="signin-note" role="status"></p>
+        <p id="signin-error" class="start-error" role="alert"></p>
+        <div class="start-actions"><button type="submit">Sign In</button><button type="button" data-back>Back</button></div>
+      </form>
+    </section>
+    <section class="start-card" data-view="signup" aria-labelledby="signup-title" hidden>
+      <h2 id="signup-title">Create Account</h2>
+      <form id="signup-form">
+        <label for="signup-username">Username</label>
+        <input id="signup-username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" title="Use 3 to 32 letters, digits, or underscores" data-focus>
+        <label for="signup-email">Email</label>
+        <input id="signup-email" name="email" type="email" autocomplete="email" required maxlength="254">
+        <label for="signup-password">Password</label>
+        <input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+        <label for="confirm-password">Confirm password</label>
+        <input id="confirm-password" name="confirmation" type="password" autocomplete="new-password" required maxlength="128">
+        <p class="start-muted">Password recovery arrives with a later leg.</p>
+        <p id="signup-error" class="start-error" role="alert"></p>
+        <div class="start-actions"><button type="submit">Create Account</button><button type="button" data-back>Back</button></div>
+      </form>
+    </section>
+    <section class="start-card" data-view="characters" aria-labelledby="greeting" hidden>
+      <h2 id="greeting" tabindex="-1" data-focus></h2>
+      <p id="empty-roster" class="start-muted" hidden>No characters yet.</p>
+      <ul id="cards" aria-label="Your characters" data-arrows></ul>
+      <button id="retry-roster" type="button" hidden>Retry loading characters</button>
+      <div class="start-actions"><button id="open-create" type="button" aria-controls="new-character" aria-expanded="false">Create Character</button><button id="sign-out-new" type="button">Sign Out</button></div>
+      <form id="new-character" hidden>
+        <label for="new-name">Character name</label>
+        <input id="new-name" name="name" required maxlength="48">
+        <div class="start-actions"><button id="create-character" type="submit">Create</button><button id="cancel-create" type="button">Cancel</button></div>
+      </form>
+      <p id="character-error" class="start-error" role="alert"></p>
+      <div class="start-actions"><button id="enter-world" type="button" disabled>ENTER WORLD</button></div>
+      <p id="world-note" class="start-muted" role="status"></p>
+    </section>
+    <p id="health" role="status">Checking server…</p>
   </main>
-  <script type="module">
-    const email = document.getElementById('signup-email');
-    const label = email.labels[0];
-
-    // The title controller already switches password autocomplete with account mode.
-    const password = document.getElementById('password');
-    function syncSignupEmail() {
-      const creating = password.autocomplete === 'new-password';
-      label.hidden = email.hidden = email.disabled = !creating;
-      if (!creating) email.value = '';
-    }
-    syncSignupEmail();
-    new MutationObserver(syncSignupEmail).observe(password, {
-      attributes: true, attributeFilter: ['autocomplete'],
-    });
-  </script>
 </body>
 </html>
