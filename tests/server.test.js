@@ -119,7 +119,7 @@ test('characters round-trip and each account sees only its own records', async (
 });
 
 test('me returns the stored username for the authenticated account', async () => {
-  const player = { username: 'SessionPlayer', password: 'test-session-password' };
+  const player = { username: 'SessionPlayer', password: 'test-session-password', email: 'session-player@example.com' };
   assert.equal((await request('signup', player)).status, 201);
   const token = await signIn({ ...player, username: player.username.toLowerCase() });
   const response = await request('me', undefined, token);
