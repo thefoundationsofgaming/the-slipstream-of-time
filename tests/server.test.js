@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 
 const oldDirectory = process.env.SLIPSTREAM_DATA_DIR;
 let directory, closeDatabase;
@@ -130,4 +131,69 @@ test('me returns the stored username for the authenticated account', async () =>
 test('me rejects missing and unknown bearer tokens', async () => {
   assert.equal((await request('me')).status, 401);
   assert.equal((await request('me', undefined, '0'.repeat(64))).status, 401);
+});
+
+test('signout rejects missing and unknown tokens', async () => {
+  assert.equal((await request('signout', {})).status, 401);
+  assert.equal((await request('signout', {}, '0'.repeat(64))).status, 401);
+});
+
+test('signout revokes the bearer for identity and characters', async () => {
+  const token = await signIn(a);
+  assert.equal((await request('me', undefined, token)).status, 200);
+  const signedOut = await request('signout', {}, token);
+  assert.equal(signedOut.status, 200);
+  assert.deepEqual(await signedOut.json(), { ok: true });
+  assert.equal((await request('me', undefined, token)).status, 401);
+  assert.equal((await request('characters', undefined, token)).status, 401);
+  assert.equal((await request('signout', {}, token)).status, 401);
+});
+
+test('a bearer survives a fresh server on the same SQLite directory', async () => {
+  const dataDir = join(directory, 'restart');
+  const appUrl = new URL('../server/index.js', import.meta.url).href;
+  const dbUrl = new URL('../server/storage/db.js', import.meta.url).href;
+  // Each worker imports the app and opens SQLite independently; no module state survives.
+  const source = `import { parentPort } from 'node:worker_threads';
+    const { app } = await import(${JSON.stringify(appUrl)});
+    const { closeDatabase } = await import(${JSON.stringify(dbUrl)});
+    const listener = app.listen(0, '127.0.0.1', () => parentPort.postMessage(listener.address().port));
+    listener.on('error', error => { throw error; });
+    parentPort.once('message', () => listener.close(error => {
+      if (error) throw error;
+      closeDatabase();
+      parentPort.close();
+    }));`;
+
+  async function withServer(run) {
+    const worker = new Worker(new URL('data:text/javascript,' + encodeURIComponent(source)), {
+      env: { ...process.env, SLIPSTREAM_DATA_DIR: dataDir },
+    });
+    try {
+      const [port] = await once(worker, 'message');
+      const result = await run('http://127.0.0.1:' + port + '/api/');
+      const exited = once(worker, 'exit');
+      worker.postMessage('close');
+      assert.deepEqual(await exited, [0]);
+      return result;
+    } finally {
+      await worker.terminate();
+    }
+  }
+
+  const player = { username: 'RestartPlayer', password: 'test-restart-password', email: 'restart-player@example.com' };
+  const token = await withServer(async url => {
+    const options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(player) };
+    assert.equal((await fetch(url + 'signup', options)).status, 201);
+    const signedIn = await fetch(url + 'signin', options);
+    assert.equal(signedIn.status, 200);
+    const { token } = await signedIn.json();
+    assert.match(token, /^[a-f0-9]{64}$/);
+    return token;
+  });
+  await withServer(async url => {
+    const response = await fetch(url + 'me', { headers: { Authorization: 'Bearer ' + token } });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { username: player.username });
+  });
 });
