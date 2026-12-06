@@ -13,8 +13,8 @@ addEventListener('DOMContentLoaded', () => {
   engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/1.5));
   scene.clearColor=new B.Color4(.12,.15,.24,1);
   scene.fogMode=B.Scene.FOGMODE_EXP2;scene.fogDensity=.022;scene.fogColor=color('#626780');
-  const sky=new B.HemisphericLight('evening sky',V(0,1,0),scene);sky.intensity=.54;sky.groundColor=color('#665647');
-  const moonlight=new B.DirectionalLight('moonlight',V(.6,-1,.4),scene);moonlight.intensity=1.28;moonlight.position.set(-17,26,-12);moonlight.shadowMinZ=1;moonlight.shadowMaxZ=72;
+  const sky=new B.HemisphericLight('evening sky',V(0,1,0),scene);sky.intensity=.63;sky.groundColor=color('#665647');
+  const moonlight=new B.DirectionalLight('moonlight',V(.6,-1,.4),scene);moonlight.intensity=1.85;moonlight.position.set(-17,26,-12);moonlight.shadowMinZ=1;moonlight.shadowMaxZ=72;
   moonlight.diffuse=color('#d7c0a4');
   // Fixed shadow bounds cover the village rather than wasting texels on the sky.
   moonlight.direction.set(.52,-1,.34);moonlight.shadowOrthoScale=.05;
@@ -23,7 +23,7 @@ addEventListener('DOMContentLoaded', () => {
   // fine surface normals and a prefiltered environment give highlights real width.
   // Official Babylon lighting data only; no external surface or sprite art.
   scene.environmentTexture=B.CubeTexture.CreateFromPrefilteredData('https://assets.babylonjs.com/environments/environmentSpecular.env',scene);
-  scene.environmentIntensity=.27;
+  scene.environmentIntensity=.34;
   const finishes=new Map();
   function surface(kind){
     if(finishes.has(kind))return finishes.get(kind);
@@ -92,6 +92,25 @@ addEventListener('DOMContentLoaded', () => {
   for(let i=0;i<14;i++){const x=(i*173)%1024,y=183+(i*17)%44;ctx.save();ctx.translate(x,y);ctx.scale(1,.09);const w=94+(i%4)*26,a=ctx.createRadialGradient(0,0,0,0,0,w);a.addColorStop(0,'rgba(232,156,125,.15)');a.addColorStop(1,'rgba(232,156,125,0)');ctx.fillStyle=a;ctx.fillRect(-w,-w,w*2,w*2);ctx.restore();}
   skyTex.update(false);backdrop.unlit=true;backdrop.albedoTexture=skyTex;backdrop.backFaceCulling=false;dome.material=backdrop;dome.applyFog=false;dome.isPickable=false;
   sphere('moon',moon,-17,17,34,1.35,1.35,1.35).applyFog=false;
+  // Distant silhouettes interrupt the flat ground horizon but remain outside
+  // the playable envelope. A single indexed ribbon holds an entire ridge.
+  for(let layer=0;layer<2;layer++){
+    const radius=layer?52:69, ridge=new B.Mesh('distant ridge '+layer,scene), vd=new B.VertexData();
+    vd.positions=[];vd.indices=[];vd.normals=[];
+    for(let j=0;j<=128;j++){
+      const a=j*Math.PI/64,x=Math.cos(a)*radius,z=Math.sin(a)*radius;
+      const crest=2.1+layer*.25+1.35*Math.sin(a*5+layer)+.84*Math.sin(a*13+layer*2)+.38*Math.sin(a*38);
+      vd.positions.push(x,-.45,z,x,crest,z);
+      if(j){const k=j*2;vd.indices.push(k-2,k,k-1,k-1,k,k+1);}
+    }
+    B.VertexData.ComputeNormals(vd.positions,vd.indices,vd.normals);vd.applyToMesh(ridge);
+    const haze=mat('ridge haze '+layer,layer?'#414956':'#68647a');haze.unlit=true;haze.backFaceCulling=false;ridge.material=haze;ridge.applyFog=false;
+  }
+  const haloTex=new B.DynamicTexture('moon halo',128,scene,true),hc=haloTex.getContext(),hg=hc.createRadialGradient(64,64,8,64,64,63);
+  hg.addColorStop(0,'rgba(255,220,167,.38)');hg.addColorStop(.34,'rgba(255,202,149,.12)');hg.addColorStop(1,'rgba(255,202,149,0)');hc.fillStyle=hg;hc.fillRect(0,0,128,128);haloTex.hasAlpha=true;haloTex.update();
+  const halo=B.MeshBuilder.CreatePlane('moon halo',{size:6.6},scene),halomat=new B.PBRMaterial('moon halo',scene);
+  halomat.unlit=true;halomat.albedoTexture=haloTex;halomat.useAlphaFromAlbedoTexture=true;halomat.transparencyMode=B.PBRMaterial.PBRMATERIAL_ALPHABLEND;halomat.backFaceCulling=false;
+  halo.material=halomat;halo.position.set(-17.35,17.35,34.7);halo.billboardMode=B.Mesh.BILLBOARDMODE_ALL;halo.applyFog=false;
   const stars=[];
   let seed=7201;
   function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
@@ -187,7 +206,7 @@ addEventListener('DOMContentLoaded', () => {
   const matrices=new Float32Array(tufts.length*16), matrix=B.Matrix.Identity(), scaling=V(1,1,1), offset=V(0,0,0), rotation=new B.Quaternion();
   blades.thinInstanceSetBuffer('matrix',matrices,16,false);
   // Freeze decorative transforms to avoid rebuilding world matrices each frame.
-  const dynamic=new Set([flame,...canopies,...npc.root.getChildMeshes(),...player.root.getChildMeshes()]);scene.meshes.forEach(m=>{if(!dynamic.has(m))m.freezeWorldMatrix();});
+  const dynamic=new Set([flame,halo,...canopies,...npc.root.getChildMeshes(),...player.root.getChildMeshes()]);scene.meshes.forEach(m=>{if(!dynamic.has(m))m.freezeWorldMatrix();});
   engine.runRenderLoop(()=>{
     const dt=Math.min(engine.getDeltaTime()/1000,.04);time+=dt;const ease=1-Math.exp(-9*dt);
     const pos=player.root.position, sx=Math.sin(yaw), cz=Math.cos(yaw);
