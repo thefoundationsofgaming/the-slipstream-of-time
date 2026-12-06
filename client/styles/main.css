@@ -62,15 +62,56 @@ h1 { font-size: clamp(1.6rem, 6vw, 4rem); letter-spacing: .12em; margin: 0; }
   @keyframes title-appear { from { opacity: 0; } to { opacity: 1; } }
 }
 
-/* A muted outer rule and inset corners echo the title's double framing. */
-.start-menu, .start-card, .start-shell #cards button { position: relative; border: 1px solid #75634f; }
-.start-menu { box-sizing: border-box; padding: .8rem; border-radius: .5rem; background: #151722e8; }
+/* Gilded rules and mirrored corner engraving are paint only, never input. */
+.start-menu, .start-card, .start-shell #cards button {
+  position: relative;
+  border: 1px solid #75634f;
+  border-radius: .25rem;
+}
+.start-menu { box-sizing: border-box; padding: 1.15rem; background: #151722e8; }
+.start-card { padding: clamp(1.25rem, 4vw, 1.75rem); }
 .start-menu::before, .start-card::before, .start-shell #cards button::before {
   content: ''; position: absolute; inset: 4px; pointer-events: none;
-  border: 1px solid #e2c58b24; border-radius: inherit;
+  border: 1px solid #e2c58b40; border-radius: inherit;
 }
-.start-menu button { border-top-color: #a08965; }
+.start-menu::after, .start-card::after, .start-shell #cards button::after {
+  --corner-size: 2.65rem;
+  content: ''; position: absolute; inset: 2px; pointer-events: none;
+  background: #a08965;
+  mask:
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Cg%20transform%3D%22%22%20fill%3D%22none%22%20stroke%3D%22black%22%3E%3Cpath%20d%3D%22M1%2047V1h46M6%2036V6h30M9%2026Q9%209%2026%209Q34%209%2031%2016Q28%2021%2024%2017Q22%2014%2026%2013M12%2034V26m14-14h8M14%2010l4%204-4%204-4-4Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") top left / var(--corner-size) var(--corner-size) no-repeat,
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Cg%20transform%3D%22translate(48%200)%20scale(-1%201)%22%20fill%3D%22none%22%20stroke%3D%22black%22%3E%3Cpath%20d%3D%22M1%2047V1h46M6%2036V6h30M9%2026Q9%209%2026%209Q34%209%2031%2016Q28%2021%2024%2017Q22%2014%2026%2013M12%2034V26m14-14h8M14%2010l4%204-4%204-4-4Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") top right / var(--corner-size) var(--corner-size) no-repeat,
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Cg%20transform%3D%22translate(0%2048)%20scale(1%20-1)%22%20fill%3D%22none%22%20stroke%3D%22black%22%3E%3Cpath%20d%3D%22M1%2047V1h46M6%2036V6h30M9%2026Q9%209%2026%209Q34%209%2031%2016Q28%2021%2024%2017Q22%2014%2026%2013M12%2034V26m14-14h8M14%2010l4%204-4%204-4-4Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") bottom left / var(--corner-size) var(--corner-size) no-repeat,
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Cg%20transform%3D%22translate(48%2048)%20scale(-1%20-1)%22%20fill%3D%22none%22%20stroke%3D%22black%22%3E%3Cpath%20d%3D%22M1%2047V1h46M6%2036V6h30M9%2026Q9%209%2026%209Q34%209%2031%2016Q28%2021%2024%2017Q22%2014%2026%2013M12%2034V26m14-14h8M14%2010l4%204-4%204-4-4Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") bottom right / var(--corner-size) var(--corner-size) no-repeat;
+}
+.start-shell .start-menu button, .start-card button {
+  position: relative;
+  border: 2px solid #75634f;
+  border-top-color: #a08965;
+  border-bottom-color: #4e454f;
+  border-radius: .2rem;
+  background: linear-gradient(#35302b, #201f2d 26%, #151722 76%, #201f2d);
+  box-shadow: inset 0 0 0 1px #0b0d15;
+}
+.start-shell .start-menu button { min-height: 3.15rem; font: 1.05rem Georgia, serif; }
+.start-menu button::before, .start-card button::before {
+  content: ''; position: absolute; inset: 4px; pointer-events: none;
+  border: 1px solid #e2c58b40; border-radius: inherit;
+}
+.start-shell #cards button { padding: .8rem 1rem; }
+.start-shell #cards button::after { --corner-size: 1.65rem; }
 .start-shell #cards button[aria-pressed="true"] { border-color: var(--gold); }
+.start-shell #cards button[aria-pressed="true"]::after { background: var(--gold); }
+.start-shell #enter-world:not(:disabled)::before { border-color: #75634f; }
+
+/* Keep the existing title text and wrap; give it a shallow engraved edge. */
+.start-shell h1 { letter-spacing: .075em; line-height: .98; text-shadow: 0 2px #75634f, 0 4px #0b0d15; }
+.start-tagline { font-style: italic; margin: .8rem 0 1.6rem; }
+.start-tagline::before {
+  content: ''; display: block; width: min(13rem, 60%); height: 9px; margin: 0 auto .65rem;
+  background: linear-gradient(45deg, transparent 41%, #a08965 42% 58%, transparent 59%) center / 9px 9px no-repeat,
+    linear-gradient(90deg, transparent, #a08965 42%, transparent 42% 58%, #a08965 58%, transparent) center / 100% 1px no-repeat;
+}
 .start-shell[data-motion="off"] [data-view] { animation: none; }
 .title-settings { display: grid; gap: .65rem; }
 .title-settings select {
