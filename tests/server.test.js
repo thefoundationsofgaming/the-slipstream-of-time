@@ -2,15 +2,34 @@
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { app } from '../server/index.js';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const oldDirectory = process.env.SLIPSTREAM_DATA_DIR;
+let directory, closeDatabase;
 
 let server, base;
 before(async () => {
+  // The seam opens its database at import time; point it at temp storage first.
+  directory = await mkdtemp(join(tmpdir(), 'slipstream-test-'));
+  process.env.SLIPSTREAM_DATA_DIR = directory;
+  const { app } = await import('../server/index.js');
+  ({ closeDatabase } = await import('../server/storage/db.js'));
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   base = 'http://127.0.0.1:' + server.address().port;
 });
-after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+after(async () => {
+  try {
+    if (server?.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  } finally {
+    closeDatabase?.();
+    if (oldDirectory === undefined) delete process.env.SLIPSTREAM_DATA_DIR;
+    else process.env.SLIPSTREAM_DATA_DIR = oldDirectory;
+    if (directory) await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test('root serves the game title', async () => {
   const response = await fetch(base + '/');
@@ -22,4 +41,65 @@ test('health returns the service identity', async () => {
   const response = await fetch(base + '/api/health');
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true, name: 'the-slipstream-of-time' });
+});
+
+/** Send JSON and optionally act as an authenticated player. */
+function request(path, body, token) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = 'Bearer ' + token;
+  return fetch(base + '/api/' + path, {
+    method: body === undefined ? 'GET' : 'POST', headers, body: JSON.stringify(body),
+  });
+}
+
+const a = { username: 'PlayerA', password: 'test-password-a' };
+const b = { username: 'PlayerB', password: 'test-password-b' };
+
+/** Check successful signin and return the opaque token. */
+async function signIn(credentials) {
+  const response = await request('signin', credentials);
+  assert.equal(response.status, 200);
+  const { token } = await response.json();
+  assert.match(token, /^[a-f0-9]{64}$/);
+  return token;
+}
+
+test('signup validates input and rejects case-insensitive duplicate usernames', async () => {
+  assert.equal((await request('signup', { ...a, password: 'short' })).status, 400);
+  const response = await request('signup', a);
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { username: a.username });
+  assert.equal((await request('signup', { ...a, username: a.username.toLowerCase() })).status, 409);
+});
+
+test('signin rejects a wrong password and returns a token for a correct password', async () => {
+  assert.equal((await request('signin', { ...a, password: 'test-wrong-password' })).status, 401);
+  await signIn(a);
+});
+
+test('both character endpoints reject a missing session', async () => {
+  assert.equal((await request('characters')).status, 401);
+  assert.equal((await request('characters', { name: 'Unauthenticated' })).status, 401);
+});
+
+test('characters round-trip and each account sees only its own records', async () => {
+  assert.equal((await request('signup', b)).status, 201);
+  const tokenA = await signIn(a);
+  const tokenB = await signIn(b);
+  const first = await request('characters', { name: 'Aster', account_id: 2, data: { level: 999 } }, tokenA);
+  const second = await request('characters', { name: 'Briar' }, tokenB);
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  const rowA = await first.json();
+  const rowB = await second.json();
+  assert.equal(rowA.name, 'Aster');
+  assert.equal(rowB.name, 'Briar');
+  assert.deepEqual(rowA.data, {});
+  assert.notEqual(rowA.id, rowB.id);
+  for (const [token, row] of [[tokenA, rowA], [tokenB, rowB]]) {
+    const response = await request('characters', undefined, token);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), [row]);
+  }
 });

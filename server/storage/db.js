@@ -1,0 +1,80 @@
+/** @file SQLite persistence seam. All statements are scoped here, never in routes. */
+import Database from 'better-sqlite3';
+import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const derive = promisify(scrypt);
+const directory = process.env.SLIPSTREAM_DATA_DIR ?? fileURLToPath(new URL('../../data/', import.meta.url));
+mkdirSync(directory, { recursive: true });
+const db = new Database(join(directory, 'slipstream.db'));
+db.pragma('foreign_keys = ON');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS accounts (
+    id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    salt BLOB NOT NULL, hash BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS characters (
+    id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id),
+    name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    data TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data))
+  );
+  CREATE INDEX IF NOT EXISTS characters_owner ON characters(account_id, id);
+`);
+const insertAccount = db.prepare('INSERT INTO accounts (username, salt, hash) VALUES (?, ?, ?) ON CONFLICT(username) DO NOTHING');
+const getAccount = db.prepare('SELECT id, username, salt, hash FROM accounts WHERE username = ?');
+const insertCharacter = db.prepare('INSERT INTO characters (account_id, name) VALUES (?, ?)');
+const listCharacters = db.prepare('SELECT id, name, created_at, data FROM characters WHERE account_id = ? ORDER BY id');
+const getCharacter = db.prepare('SELECT id, name, created_at, data FROM characters WHERE account_id = ? AND id = ?');
+const dummySalt = randomBytes(16);
+const dummyHash = Buffer.alloc(64);
+
+/** Store a salted password verifier; return false on a case-insensitive username collision.
+ * @param {string} username Validated account name.
+ * @param {string} password Validated plaintext, never stored.
+ * @returns {Promise<boolean>} Whether the account was inserted.
+ */
+export async function createAccount(username, password) {
+  const salt = randomBytes(16);
+  const hash = await derive(password, salt, 64);
+  return insertAccount.run(username, salt, hash).changes === 1;
+}
+
+/** Look up private verifier material. Never serialize this record to a client.
+ * @param {string} username Validated account name.
+ * @returns {{id:number, username:string, salt:Buffer, hash:Buffer}|undefined} Private record.
+ */
+export function getAccountByUsername(username) { return getAccount.get(username); }
+
+/** Derive and compare equal-length buffers, even for an unknown username.
+ * @param {{salt:Buffer,hash:Buffer}|undefined} account Private verifier record.
+ * @param {string} password Candidate password.
+ * @returns {Promise<boolean>} Whether a real account matched.
+ */
+export async function verifyPassword(account, password) {
+  const calculated = await derive(password, account?.salt ?? dummySalt, 64);
+  return timingSafeEqual(calculated, account?.hash ?? dummyHash) && Boolean(account);
+}
+
+/** Decode a stored JSON text field into its API representation. @param {object} row Stored character. */
+function decode(row) { return { ...row, data: JSON.parse(row.data) }; }
+
+/** Insert a default character for the authenticated owner.
+ * @param {number} accountId Server-resolved owner.
+ * @param {string} name Validated character name.
+ * @returns {object} Public character record.
+ */
+export function createCharacter(accountId, name) {
+  const { lastInsertRowid } = insertCharacter.run(accountId, name);
+  return decode(getCharacter.get(accountId, lastInsertRowid));
+}
+
+/** Read only an owner's own characters. @param {number} accountId Server-resolved owner.
+ * @returns {object[]} Public character records.
+ */
+export function listCharactersForAccount(accountId) { return listCharacters.all(accountId).map(decode); }
+
+/** Release the SQLite handle before test teardown deletes its temporary directory. */
+export function closeDatabase() { db.close(); }
