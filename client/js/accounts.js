@@ -1,0 +1,76 @@
+/** @file Same-origin account requests and the title screen's in-memory session state. */
+const storageKey = 'slipstream.token';
+let token = null;
+export const state = { username: null, characters: [], chosenCharacterId: null };
+
+// sessionStorage is a deliberate early-project choice: revisit it during security hardening.
+// When storage is unavailable, the current page still works with the in-memory token.
+function remember(next) {
+  token = next;
+  try {
+    if (next) sessionStorage.setItem(storageKey, next);
+    else sessionStorage.removeItem(storageKey);
+  } catch { /* Storage can be disabled by the browser. */ }
+}
+
+async function request(path, body, bearer) {
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (bearer) headers.Authorization = 'Bearer ' + bearer;
+  const response = await fetch('/api/' + path, {
+    method: body === undefined ? 'GET' : 'POST', headers, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error(data?.error || 'Request failed (' + response.status + ').');
+    error.status = response.status;
+    throw error;
+  }
+  if (data === null) throw new Error('The server did not return valid JSON.');
+  return data;
+}
+
+export function signUp(username, password) {
+  return request('signup', { username, password });
+}
+
+export async function signIn(username, password) {
+  const { token: issued } = await request('signin', { username, password });
+  const identity = await request('me', undefined, issued);
+  remember(issued);
+  state.username = identity.username;
+}
+
+export async function restoreSession() {
+  let stored;
+  try { stored = sessionStorage.getItem(storageKey); } catch { return; }
+  if (!stored) return;
+  try {
+    const identity = await request('me', undefined, stored);
+    token = stored;
+    state.username = identity.username;
+  } catch (error) {
+    if (error.status !== 401) throw error;
+    remember(null);
+  }
+}
+
+/** Clear this browser only; the server does not expose token revocation yet. */
+export function signOut() {
+  remember(null);
+  Object.assign(state, { username: null, characters: [], chosenCharacterId: null });
+}
+
+export async function listCharacters() {
+  state.characters = await request('characters', undefined, token);
+}
+
+export async function createCharacter(name) {
+  const character = await request('characters', { name }, token);
+  state.characters = [...state.characters, character];
+}
+
+export function chooseCharacter(id) {
+  state.chosenCharacterId = id;
+}

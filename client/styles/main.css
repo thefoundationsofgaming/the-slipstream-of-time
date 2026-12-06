@@ -4,3 +4,23 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 main { position: relative; min-height: 100dvh; display: grid; place-content: center; text-align: center; padding-inline: 1rem; pointer-events: none; }
 h1 { font-size: clamp(1.6rem, 6vw, 4rem); letter-spacing: .12em; margin: 0; }
 #health { color: #ccc4da; font: .8rem system-ui, sans-serif; }
+
+/* Only the title-screen account panel accepts pointer input over the canvas. */
+.account-panel { pointer-events: auto; margin: .7rem auto 1rem; padding: 1rem; width: min(26rem, 100%); box-sizing: border-box; text-align: left; background: #151724; border: 1px solid #484056; border-radius: .5rem; font: .9rem system-ui, sans-serif; }
+.account-panel h2 { font: 1.2rem Georgia, serif; margin: 0 0 .7rem; }
+.account-panel form { display: grid; gap: .4rem; margin: .7rem 0; }
+.account-panel input, .account-panel button { box-sizing: border-box; min-height: 2.5rem; padding: .45rem .65rem; color: inherit; background: #1d1e2d; border: 1px solid #645973; border-radius: .3rem; font: inherit; }
+.account-panel input { width: 100%; min-width: 0; }
+.account-panel button { cursor: pointer; }
+.account-panel button[aria-pressed="true"] { border-color: #d5c5eb; background: #302940; }
+.account-panel button:disabled { opacity: .65; cursor: default; }
+.account-panel :focus-visible { outline: 2px solid #e1ccfb; outline-offset: 2px; }
+#character-list { padding: .2rem; margin: .5rem 0; list-style: none; max-height: 12rem; overflow: auto; }
+#character-list button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+#character-list li + li { margin-top: .35rem; }
+#character-list small { display: block; color: #ccc4da; }
+#account-error { color: #ffb6bd; }
+#account-status { color: #d5c5eb; }
+#account-error:empty, #account-status:empty { margin: 0; }
+
+.account-panel [hidden] { display: none; }

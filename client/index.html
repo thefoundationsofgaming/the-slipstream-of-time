@@ -14,6 +14,34 @@
     <h1>THE SLIPSTREAM OF TIME</h1>
     <p>Designed and Made by Relic &amp; Ember Studios</p>
     <p id="health" role="status">Checking server…</p>
+    <section class="account-panel" id="accounts" aria-label="Player accounts" hidden>
+      <div id="credentials">
+        <h2 id="account-mode">Sign in</h2>
+        <form id="account-form" aria-labelledby="account-mode">
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" title="Use 3 to 32 letters, digits, or underscores">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
+          <button id="account-submit" type="submit">Sign in</button>
+        </form>
+        <button id="account-toggle" type="button">Create an account instead</button>
+      </div>
+      <div id="characters" hidden>
+        <h2>Characters</h2>
+        <p id="signed-in" tabindex="-1"></p>
+        <p id="empty-characters" hidden>No characters yet.</p>
+        <ul id="character-list" aria-label="Your characters"></ul>
+        <button id="reload-characters" type="button" hidden>Retry loading characters</button>
+        <form id="character-form">
+          <label for="character-name">New character name</label>
+          <input id="character-name" name="character-name" required maxlength="48">
+          <button type="submit">Create character</button>
+        </form>
+        <button id="sign-out" type="button">Sign out</button>
+      </div>
+      <p id="account-error" role="alert"></p>
+      <p id="account-status" role="status"></p>
+    </section>
   </main>
 </body>
 </html>
