@@ -61,3 +61,19 @@ h1 { font-size: clamp(1.6rem, 6vw, 4rem); letter-spacing: .12em; margin: 0; }
   .start-shell [data-view]:not([hidden]) { animation: title-appear .24s ease-out; }
   @keyframes title-appear { from { opacity: 0; } to { opacity: 1; } }
 }
+
+/* A muted outer rule and inset corners echo the title's double framing. */
+.start-menu, .start-card, .start-shell #cards button { position: relative; border: 1px solid #75634f; }
+.start-menu { box-sizing: border-box; padding: .8rem; border-radius: .5rem; background: #151722e8; }
+.start-menu::before, .start-card::before, .start-shell #cards button::before {
+  content: ''; position: absolute; inset: 4px; pointer-events: none;
+  border: 1px solid #e2c58b24; border-radius: inherit;
+}
+.start-menu button { border-top-color: #a08965; }
+.start-shell #cards button[aria-pressed="true"] { border-color: var(--gold); }
+.start-shell[data-motion="off"] [data-view] { animation: none; }
+.title-settings { display: grid; gap: .65rem; }
+.title-settings select {
+  width: 100%; min-height: 2.75rem; padding: .55rem .8rem; font: inherit;
+  color: #eeeaf3; background: #201f2d; border: 1px solid #675c70; border-radius: .35rem;
+}
