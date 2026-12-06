@@ -20,6 +20,8 @@
         <form id="account-form" aria-labelledby="account-mode">
           <label for="username">Username</label>
           <input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" title="Use 3 to 32 letters, digits, or underscores">
+          <label for="signup-email" hidden>Email</label>
+          <input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required disabled hidden>
           <label for="password">Password</label>
           <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
           <button id="account-submit" type="submit">Sign in</button>
@@ -43,5 +45,21 @@
       <p id="account-status" role="status"></p>
     </section>
   </main>
+  <script type="module">
+    const email = document.getElementById('signup-email');
+    const label = email.labels[0];
+
+    // The title controller already switches password autocomplete with account mode.
+    const password = document.getElementById('password');
+    function syncSignupEmail() {
+      const creating = password.autocomplete === 'new-password';
+      label.hidden = email.hidden = email.disabled = !creating;
+      if (!creating) email.value = '';
+    }
+    syncSignupEmail();
+    new MutationObserver(syncSignupEmail).observe(password, {
+      attributes: true, attributeFilter: ['autocomplete'],
+    });
+  </script>
 </body>
 </html>

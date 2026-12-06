@@ -31,8 +31,9 @@ async function request(path, body, bearer) {
   return data;
 }
 
-export function signUp(username, password) {
-  return request('signup', { username, password });
+/** Send the signup-only email without changing the title controller's sign-in path. */
+export function signUp(username, password, email = document.getElementById('signup-email')?.value) {
+  return request('signup', { username, password, email });
 }
 
 export async function signIn(username, password) {
