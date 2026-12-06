@@ -54,6 +54,17 @@
       <h2 id="greeting" tabindex="-1" data-focus></h2>
       <p id="empty-roster" class="start-muted" hidden>No characters yet.</p>
       <ul id="cards" aria-label="Your characters" data-arrows></ul>
+      <template id="character-delete-template">
+        <button type="button" class="character-delete-action" data-delete-open aria-expanded="false">Delete</button>
+        <div class="character-delete-panel" data-delete-panel role="group" hidden>
+          <p data-delete-prompt></p>
+          <div class="character-delete-choices">
+            <button type="button" class="character-delete-action" data-delete-confirm>Confirm</button>
+            <button type="button" class="character-delete-action" data-delete-cancel>Cancel</button>
+          </div>
+          <p data-delete-error role="alert"></p>
+        </div>
+      </template>
       <button id="retry-roster" type="button" hidden>Retry loading characters</button>
       <div class="start-actions"><button id="open-create" type="button" aria-controls="new-character" aria-expanded="false">Create Character</button><button id="sign-out-new" type="button">Sign Out</button></div>
       <form id="new-character" hidden>
