@@ -13,12 +13,12 @@ function remember(next) {
   } catch { /* Storage can be disabled by the browser. */ }
 }
 
-async function request(path, body, bearer) {
+async function request(path, body, bearer, method = body === undefined ? 'GET' : 'POST') {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (bearer) headers.Authorization = 'Bearer ' + bearer;
   const response = await fetch('/api/' + path, {
-    method: body === undefined ? 'GET' : 'POST', headers, body: JSON.stringify(body),
+    method, headers, body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   });
   const data = await response.json().catch(() => null);
@@ -80,4 +80,14 @@ export async function createCharacter(name) {
 
 export function chooseCharacter(id) {
   state.chosenCharacterId = id;
+}
+
+/** Remove a character from local state only after the server confirms deletion.
+ * @param {number} id Character to remove.
+ */
+export async function deleteCharacter(id) {
+  const { ok } = await request('characters/' + encodeURIComponent(id), undefined, token, 'DELETE');
+  if (ok !== true) throw new Error('Deletion was not confirmed.');
+  state.characters = state.characters.filter(character => character.id !== id);
+  if (state.chosenCharacterId === id) state.chosenCharacterId = null;
 }
