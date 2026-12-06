@@ -1,5 +1,8 @@
 /** @file Boots the title scene and checks the same-origin server independently of WebGL. */
 import * as accounts from './accounts.js';
+import { initBackdrop } from './backdrop.js';
+
+initBackdrop(document.querySelector('#backdrop'));
 
 const health = document.querySelector('#health');
 fetch('/api/health').then(async response => {
@@ -11,9 +14,10 @@ fetch('/api/health').then(async response => {
 const B = window.BABYLON;
 if (B?.Engine.isSupported()) {
   const canvas = document.querySelector('#world');
-  const engine = new B.Engine(canvas, true);
+  const engine = new B.Engine(canvas, true, { alpha: true });
   const scene = new B.Scene(engine);
-  scene.clearColor = new B.Color4(.043, .05, .083, 1);
+  // Clear to transparent so only the existing torus sits over the painting.
+  scene.clearColor = new B.Color4(0, 0, 0, 0);
   new B.FreeCamera('title', new B.Vector3(0, 0, -9), scene).setTarget(B.Vector3.Zero());
   new B.HemisphericLight('ambient', new B.Vector3(1, 1, -1), scene).intensity = .35;
   const ring = B.MeshBuilder.CreateTorus('placeholder', { diameter: 4, thickness: .09 }, scene);
