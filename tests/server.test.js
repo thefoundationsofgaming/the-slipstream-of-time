@@ -53,8 +53,8 @@ function request(path, body, token) {
   });
 }
 
-const a = { username: 'PlayerA', password: 'test-password-a' };
-const b = { username: 'PlayerB', password: 'test-password-b' };
+const a = { username: 'PlayerA', password: 'test-password-a', email: 'A@x.com' };
+const b = { username: 'PlayerB', password: 'test-password-b', email: 'b@x.com' };
 
 /** Check successful signin and return the opaque token. */
 async function signIn(credentials) {
@@ -70,12 +70,26 @@ test('signup validates input and rejects case-insensitive duplicate usernames', 
   const response = await request('signup', a);
   assert.equal(response.status, 201);
   assert.deepEqual(await response.json(), { username: a.username });
-  assert.equal((await request('signup', { ...a, username: a.username.toLowerCase() })).status, 409);
+  assert.equal((await request('signup', { ...a, username: a.username.toLowerCase(), email: 'other@x.com' })).status, 409);
+});
+
+test('signup rejects missing and malformed email and case-insensitive duplicate email', async () => {
+  const { username, password } = b;
+  assert.equal((await request('signup', { username, password })).status, 400);
+  for (const email of ['not-an-email', 'a@@x.com', 'a@-x.com', 'a..b@x.com', 'a@x.com\n', 'a'.repeat(255) + '@x.com']) {
+    assert.equal((await request('signup', { username, password, email })).status, 400);
+  }
+  const conflict = await request('signup', { username, password, email: 'a@x.com' });
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(await conflict.json(), { error: 'Email already exists' });
 });
 
 test('signin rejects a wrong password and returns a token for a correct password', async () => {
   assert.equal((await request('signin', { ...a, password: 'test-wrong-password' })).status, 401);
-  await signIn(a);
+  const token = await signIn({ username: a.username, password: a.password });
+  const me = await request('me', undefined, token);
+  assert.equal(me.status, 200);
+  assert.deepEqual(await me.json(), { username: a.username });
 });
 
 test('both character endpoints reject a missing session', async () => {

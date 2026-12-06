@@ -38,10 +38,21 @@ function valid(body) {
     typeof body.password === 'string' && body.password.length >= 8 && body.password.length <= 128;
 }
 
+/** Check common ASCII mailbox addresses, not the full RFC syntax. @param {unknown} email Signup input. */
+function validEmail(email) {
+  return typeof email === 'string' && email.length <= 254 &&
+    /^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(email) &&
+    !/\s/.test(email) && email.indexOf('@') <= 64;
+}
+
 accounts.post('/signup', async (request, response) => {
   if (!valid(request.body)) return response.status(400).json({ error: 'Invalid username or password format' });
   const { username, password } = request.body;
-  if (!(await createAccount(username, password))) return response.status(409).json({ error: 'Username already exists' });
+  const { email } = request.body;
+  if (!validEmail(email)) return response.status(400).json({ error: 'A valid email address is required' });
+  const conflict = await createAccount(username, password, email.toLowerCase());
+  if (conflict === 'username') return response.status(409).json({ error: 'Username already exists' });
+  if (conflict === 'email') return response.status(409).json({ error: 'Email already exists' });
   return response.status(201).json({ username });
 });
 

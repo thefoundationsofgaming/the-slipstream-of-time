@@ -14,6 +14,7 @@ db.pragma('foreign_keys = ON');
 db.exec(`
   CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    email TEXT NOT NULL COLLATE NOCASE,
     salt BLOB NOT NULL, hash BLOB NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   CREATE TABLE IF NOT EXISTS characters (
@@ -23,7 +24,15 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS characters_owner ON characters(account_id, id);
 `);
-const insertAccount = db.prepare('INSERT INTO accounts (username, salt, hash) VALUES (?, ?, ?) ON CONFLICT(username) DO NOTHING');
+// Lightweight migration for databases created before email existed. Existing accounts
+// have no email (empty string) until recreated; only real addresses must be unique.
+db.transaction(() => {
+  if (!db.pragma('table_info(accounts)').some(column => column.name === 'email')) {
+    db.exec("ALTER TABLE accounts ADD COLUMN email TEXT NOT NULL COLLATE NOCASE DEFAULT ''");
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS accounts_email ON accounts(email COLLATE NOCASE) WHERE email <> ''");
+}).immediate();
+const insertAccount = db.prepare('INSERT INTO accounts (username, email, salt, hash) VALUES (?, ?, ?, ?) ON CONFLICT(username) DO NOTHING');
 const getAccount = db.prepare('SELECT id, username, salt, hash FROM accounts WHERE username = ?');
 const insertCharacter = db.prepare('INSERT INTO characters (account_id, name) VALUES (?, ?)');
 const listCharacters = db.prepare('SELECT id, name, created_at, data FROM characters WHERE account_id = ? ORDER BY id');
@@ -31,15 +40,21 @@ const getCharacter = db.prepare('SELECT id, name, created_at, data FROM characte
 const dummySalt = randomBytes(16);
 const dummyHash = Buffer.alloc(64);
 
-/** Store a salted password verifier; return false on a case-insensitive username collision.
+/** Store a salted password verifier; return the conflicting field, if any.
  * @param {string} username Validated account name.
  * @param {string} password Validated plaintext, never stored.
- * @returns {Promise<boolean>} Whether the account was inserted.
+ * @param {string} email Validated, lowercase email address.
+ * @returns {Promise<null|'username'|'email'>} The conflict, or null on success.
  */
-export async function createAccount(username, password) {
+export async function createAccount(username, password, email) {
   const salt = randomBytes(16);
   const hash = await derive(password, salt, 64);
-  return insertAccount.run(username, salt, hash).changes === 1;
+  try {
+    return insertAccount.run(username, email, salt, hash).changes === 1 ? null : 'username';
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE' && error.message.endsWith('accounts.email')) return 'email';
+    throw error;
+  }
 }
 
 /** Look up private verifier material. Never serialize this record to a client.
