@@ -103,3 +103,17 @@ test('characters round-trip and each account sees only its own records', async (
     assert.deepEqual(await response.json(), [row]);
   }
 });
+
+test('me returns the stored username for the authenticated account', async () => {
+  const player = { username: 'SessionPlayer', password: 'test-session-password' };
+  assert.equal((await request('signup', player)).status, 201);
+  const token = await signIn({ ...player, username: player.username.toLowerCase() });
+  const response = await request('me', undefined, token);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { username: player.username });
+});
+
+test('me rejects missing and unknown bearer tokens', async () => {
+  assert.equal((await request('me')).status, 401);
+  assert.equal((await request('me', undefined, '0'.repeat(64))).status, 401);
+});

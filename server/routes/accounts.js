@@ -10,12 +10,27 @@ const sessions = new Map();
 
 /** Parse the session header and resolve its server-owned identity.
  * @param {string|undefined} header Authorization header.
- * @returns {number|undefined} Authenticated account ID, if any.
+ * @returns {{id:number, username:string}|undefined} Authenticated identity, if any.
  */
-export function accountForBearer(header) {
+function identityForBearer(header) {
   const match = /^Bearer ([a-f0-9]{64})$/i.exec(header ?? '');
   return match ? sessions.get(match[1]) : undefined;
 }
+
+/** Resolve a bearer token to the account ID used for character ownership.
+ * @param {string|undefined} header Authorization header.
+ * @returns {number|undefined} Authenticated account ID, if any.
+ */
+export function accountForBearer(header) {
+  return identityForBearer(header)?.id;
+}
+
+accounts.get('/me', (request, response) => {
+  const identity = identityForBearer(request.get('Authorization'));
+  response.set('Cache-Control', 'no-store');
+  if (!identity) return response.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'Authentication required' });
+  return response.json({ username: identity.username });
+});
 
 /** Require simple usernames and bounded passwords before invoking scrypt. @param {object} body JSON payload. */
 function valid(body) {
@@ -36,6 +51,7 @@ accounts.post('/signin', async (request, response) => {
   const account = getAccountByUsername(username);
   if (!(await verifyPassword(account, password))) return response.status(401).json({ error: 'Invalid credentials' });
   const token = randomBytes(32).toString('hex');
-  sessions.set(token, account.id);
+  // Keep only public identity and the internal ownership key, never verifier material.
+  sessions.set(token, { id: account.id, username: account.username });
   return response.set('Cache-Control', 'no-store').json({ token });
 });
