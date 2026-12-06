@@ -1,10 +1,40 @@
 /** @file Owns the start screen; never starts a world scene. */
 import * as api from './accounts.js';
+import { initBackdrop } from './backdrop.js';
+
+const settingsKey = 'slipstream-title-settings';
 
 /** Bind the title views and restore an existing bearer session. */
 export async function initScreens(root) {
   const $ = id => root.querySelector('#' + id);
   const views = [...root.querySelectorAll('[data-view]')];
+  const backdrop = document.querySelector('#backdrop');
+  const painting = $('backdrop-setting');
+  const motion = $('motion-setting');
+  // Keep this compatible with the title markup before Settings is added.
+  if (backdrop && painting && motion) {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(settingsKey)); } catch { /* Use defaults. */ }
+    if ([...painting.options].some(option => option.value === saved?.backdrop)) painting.value = saved.backdrop;
+    motion.value = saved?.motion === 'off' ? 'off' : 'on';
+    // Bootstrap already picked Random; do not reroll it merely by opening Settings.
+    let randomImage = backdrop.style.backgroundImage;
+    const apply = () => {
+      if (painting.value === 'random') {
+        if (!randomImage) randomImage = initBackdrop(backdrop);
+        backdrop.style.backgroundImage = randomImage;
+      } else initBackdrop(backdrop, painting.value);
+      root.dataset.motion = motion.value;
+    };
+    apply();
+    painting.onchange = motion.onchange = () => {
+      apply();
+      try {
+        localStorage.setItem(settingsKey, JSON.stringify({ backdrop: painting.value, motion: motion.value }));
+        error('settings-note');
+      } catch { error('settings-note', 'Your browser could not save these settings for another visit.'); }
+    };
+  }
   let view, busy = false, loaded = false;
   const error = (id, text = '') => { $(id).textContent = text; };
   function show(name, focus) {
@@ -24,12 +54,26 @@ export async function initScreens(root) {
       $(view + '-form').reset();
       error(view + '-error');
       show('landing', '[data-open="' + view + '"]');
+    } else if (view === 'settings' || view === 'exit') {
+      show('landing', '[data-open="' + view + '"]');
     } else if (view === 'characters' && !$('new-character').hidden) {
       error('character-error');
       closeCreate();
     }
   }
-  for (const button of root.querySelectorAll('[data-open]')) button.onclick = () => show(button.dataset.open);
+  for (const button of root.querySelectorAll('[data-open]')) button.onclick = () => {
+    if (busy || !views.some(panel => panel.dataset.view === button.dataset.open)) return;
+    if (button.dataset.open === 'exit' && $('exit-note')) error('exit-note');
+    show(button.dataset.open);
+  };
+  const leave = $('leave-title');
+  if (leave && $('exit-note')) leave.onclick = () => {
+    // Closing a user-opened tab is commonly refused; do not alter the session.
+    try { window.close(); } catch { /* The fallback below also covers silent refusal. */ }
+    setTimeout(() => {
+      if (view === 'exit' && !window.closed) error('exit-note', 'Your browser kept the tab open. You can close it whenever you like.');
+    }, 150);
+  };
   for (const button of root.querySelectorAll('[data-back]')) button.onclick = back;
 
   // Keep ordinary Tab order; arrows are a shortcut within each group.
