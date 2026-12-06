@@ -12,50 +12,139 @@ addEventListener('DOMContentLoaded', () => {
   const engine=new B.Engine(canvas,true), scene=new B.Scene(engine);
   engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/1.5));
   scene.clearColor=new B.Color4(.12,.15,.24,1);
-  scene.fogMode=B.Scene.FOGMODE_EXP2;scene.fogDensity=.019;scene.fogColor=new B.Color3(.12,.15,.24);
-  const sky=new B.HemisphericLight('evening sky',V(0,1,0),scene);sky.intensity=.72;
-  const moonlight=new B.DirectionalLight('moonlight',V(.6,-1,.4),scene);moonlight.intensity=.65;
-  moonlight.diffuse=color('#aabaf3');
-  /** Share palette materials across all primitives of the same finish. */
-  function mat(name,hex,glow){const m=new B.StandardMaterial(name,scene);m.diffuseColor=color(hex);m.specularColor.set(.06,.06,.06);if(glow)m.emissiveColor=color(glow);return m;}
+  scene.fogMode=B.Scene.FOGMODE_EXP2;scene.fogDensity=.022;scene.fogColor=color('#626780');
+  const sky=new B.HemisphericLight('evening sky',V(0,1,0),scene);sky.intensity=.54;sky.groundColor=color('#665647');
+  const moonlight=new B.DirectionalLight('moonlight',V(.6,-1,.4),scene);moonlight.intensity=1.28;moonlight.position.set(-17,26,-12);moonlight.shadowMinZ=1;moonlight.shadowMaxZ=72;
+  moonlight.diffuse=color('#d7c0a4');
+  // Fixed shadow bounds cover the village rather than wasting texels on the sky.
+  moonlight.direction.set(.52,-1,.34);moonlight.shadowOrthoScale=.05;
+  const shadows=new B.ShadowGenerator(1024,moonlight);shadows.usePercentageCloserFiltering=true;shadows.filteringQuality=B.ShadowGenerator.QUALITY_MEDIUM;shadows.bias=.0012;shadows.normalBias=.035;
+  // PBR and IBL are the first photoreal levers: calibrated dielectric roughness,
+  // fine surface normals and a prefiltered environment give highlights real width.
+  // Official Babylon lighting data only; no external surface or sprite art.
+  scene.environmentTexture=B.CubeTexture.CreateFromPrefilteredData('https://assets.babylonjs.com/environments/environmentSpecular.env',scene);
+  scene.environmentIntensity=.27;
+  const finishes=new Map();
+  function surface(kind){
+    if(finishes.has(kind))return finishes.get(kind);
+    const n=128, heights=new Float32Array(n*n);let state=1729;
+    const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+    const grain=kind==='wood'||kind==='thatch';
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=x*2*Math.PI/n,v=y*2*Math.PI/n;
+      heights[y*n+x]=grain?.18*Math.sin(u*(kind==='wood'?13:25)+.65*Math.sin(v*2)+.35*Math.sin(v*5))+.065*Math.sin(u*47+Math.sin(v))+.09*random():.09*Math.sin(u*4+v*3)+.07*Math.sin(u*9-v*7)+.18*random();
+    }
+    const normal=new B.DynamicTexture(kind+' normal',n,scene,true),packed=new B.DynamicTexture(kind+' roughness and tint',n,scene,true), tint=new B.DynamicTexture(kind+' albedo detail',n,scene,true);
+    const maps=[normal,packed,tint], pixels=maps.map(m=>m.getContext().createImageData(n,n));
+    const at=(x,y)=>heights[((y+n)%n)*n+(x+n)%n];
+    const base={wood:.73,thatch:.9,stone:.82,plaster:.86,earth:.92}[kind];
+    // Use wrapped central differences for tangent-space normals. Babylon reads
+    // roughness from green; leave blue at zero so these surfaces stay dielectric.
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const a=at(x-1,y)-at(x+1,y),b=at(x,y+1)-at(x,y-1),l=Math.hypot(a,b,1),i=(y*n+x)*4,j=at(x,y);
+      pixels[0].data.set([128+127*a/l,128+127*b/l,128+127/l,255],i);
+      pixels[1].data.set([255,255*(base+.16*j),0,255],i);
+      const c=228+65*j;pixels[2].data.set([c,c,c,255],i);
+    }
+    maps.forEach((m,i)=>{m.getContext().putImageData(pixels[i],0,0);m.update(false);m.anisotropicFilteringLevel=4;m.gammaSpace=i===2;});
+    finishes.set(kind,maps);return maps;
+  }
+  function mat(name,hex,glow){
+    const m=new B.PBRMaterial(name,scene);m.albedoColor=color(hex).toLinearSpace();m.metallic=0;m.roughness=.79;
+    const kind=/cedar/.test(name)?'wood':/shingles/.test(name)?'thatch':/plaster/.test(name)?'plaster':/stone/.test(name)?'stone':/earth|grass/.test(name)?'earth':null;
+    if(kind){const [normal,packed,tint]=surface(kind);m.bumpTexture=normal;m.metallicTexture=packed;m.albedoTexture=tint;m.useRoughnessFromMetallicTextureAlpha=false;m.useRoughnessFromMetallicTextureGreen=true;m.useMetallnessFromMetallicTextureBlue=true;}
+    if(glow){m.emissiveColor=color(glow).toLinearSpace().scale(1.9);}
+    return m;
+  }
   const grass=mat('grass','#51624e'), dirt=mat('packed earth','#85705c'), wood=mat('cedar','#57423d'), stone=mat('stone','#767888'), glass=mat('lamplight','#f6ae68','#df843a'), leaf=mat('pine','#314e50'), leaf2=mat('pine tips','#476664'), moon=mat('moon','#efe1cb','#ded2b7');
   const walls=['#ba936f','#a87b63','#b4a38a'].map((c,i)=>mat('plaster '+i,c));
   const roofs=['#67484b','#6f5654','#515360'].map((c,i)=>mat('shingles '+i,c));
   /** Parent-local primitives: all dimensions are in world units. */
-  function put(mesh,m,x,y,z,parent){if(parent)mesh.parent=parent;mesh.position.set(x,y,z);mesh.material=m;return mesh;}
+  function put(mesh,m,x,y,z,parent){if(parent)mesh.parent=parent;mesh.position.set(x,y,z);mesh.material=m;mesh.receiveShadows=true;
+    if(!/ground|lane|star|moon|flame/.test(mesh.name))shadows.addShadowCaster(mesh);
+    return mesh;}
   function box(n,m,x,y,z,w,h,d,p){return put(B.MeshBuilder.CreateBox(n,{width:w,height:h,depth:d},scene),m,x,y,z,p);}
-  function sphere(n,m,x,y,z,w,h,d,p){const a=put(B.MeshBuilder.CreateSphere(n,{diameter:1,segments:5},scene),m,x,y,z,p);a.scaling.set(w,h,d);return a;}
+  function sphere(n,m,x,y,z,w,h,d,p){const a=put(B.MeshBuilder.CreateSphere(n,{diameter:1,segments:9},scene),m,x,y,z,p);a.scaling.set(w,h,d);return a;}
   function cyl(n,m,x,y,z,h,top,bottom,p,sides=8){return put(B.MeshBuilder.CreateCylinder(n,{height:h,diameterTop:top,diameterBottom:bottom,tessellation:sides},scene),m,x,y,z,p);}
   // Flat ground is intentional: the feet and every footprint share y=0.
-  box('ground',grass,0,-.2,0,100,.4,100);box('lane',dirt,0,.012,1,3,.024,31);box('cross lane',dirt,0,.014,1,20,.027,2.2);
-  sphere('moon',moon,-17,17,34,3,3,3).applyFog=false;
+  box('ground',grass,0,-.215,0,100,.4,100);
+  // Paint the two original lane footprints onto one plane. An irregular mask
+  // blends earth into meadow instead of leaving two raised rectangular strips.
+  const terrain=B.MeshBuilder.CreateGround('village ground',{width:48,height:48},scene);terrain.position.z=4;terrain.receiveShadows=true;
+  const groundMat=mat('village earth','#ffffff'), groundTex=new B.DynamicTexture('meadow and worn lanes',512,scene,true), gc=groundTex.getContext(), gp=gc.createImageData(512,512);
+  let soil=1907;
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+    const wx=x*48/512-24,wz=28-y*48/512;
+    soil=(Math.imul(soil,1664525)+1013904223)>>>0;
+    const speck=(soil/4294967296-.5), mottling=Math.sin(wx*.81+wz*.43)*Math.cos(wz*.72-wx*.65), fringe=.16*mottling+.27*speck;
+    const dist=Math.min(Math.max(Math.abs(wx)-1.5,Math.abs(wz-1)-15.5),Math.max(Math.abs(wx)-10,Math.abs(wz-1)-1.10));
+    const mix=Math.min(1,Math.max(0,.5-(dist+fringe)*2.1)), i=(y*512+x)*4, n=mottling*8+speck*31;
+    gp.data.set([78+mix*59+n,92+mix*23+n,70+mix*17+n,255],i);
+  }
+  gc.putImageData(gp,0,0);groundTex.update();groundMat.albedoTexture=groundTex;terrain.material=groundMat;
+  // A code-painted equirectangular sky wraps the entire orbit. The gradient
+  // mixes a warm horizon into cool zenith; the moon halo is blended into it.
+  const dome=B.MeshBuilder.CreateSphere('sky dome',{diameter:176,segments:32,sideOrientation:B.Mesh.BACKSIDE},scene);
+  const backdrop=new B.PBRMaterial('procedural dusk',scene), skyTex=new B.DynamicTexture('painted sky',{width:1024,height:512},scene,true);
+  const ctx=skyTex.getContext(), g=ctx.createLinearGradient(0,0,0,512);
+  [[0,'#152446'],[.29,'#33466e'],[.43,'#786984'],[.51,'#cf9569'],[.57,'#65647a'],[1,'#272e44']].forEach(([p,c])=>g.addColorStop(p,c));
+  ctx.fillStyle=g;ctx.fillRect(0,0,1024,512);
+  for(let i=0;i<14;i++){const x=(i*173)%1024,y=183+(i*17)%44;ctx.save();ctx.translate(x,y);ctx.scale(1,.09);const w=94+(i%4)*26,a=ctx.createRadialGradient(0,0,0,0,0,w);a.addColorStop(0,'rgba(232,156,125,.15)');a.addColorStop(1,'rgba(232,156,125,0)');ctx.fillStyle=a;ctx.fillRect(-w,-w,w*2,w*2);ctx.restore();}
+  skyTex.update(false);backdrop.unlit=true;backdrop.albedoTexture=skyTex;backdrop.backFaceCulling=false;dome.material=backdrop;dome.applyFog=false;dome.isPickable=false;
+  sphere('moon',moon,-17,17,34,1.35,1.35,1.35).applyFog=false;
+  const stars=[];
   let seed=7201;
   function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
-  for(let i=0;i<38;i++)sphere('star',moon,(rand()-.5)*94,8+rand()*30,38,.07,.07,.07).applyFog=false;
+  for(let i=0;i<38;i++){const star=sphere('star',moon,(rand()-.5)*94,8+rand()*30,38,.05,.05,.05);star.applyFog=false;stars.push(star);}
   const footprints=[];
   /** Build a cottage and store its rotated rectangle for world collision. */
   function house(x,z,yaw,w,d,h,i){
     const p=new B.TransformNode('cottage '+i,scene);p.position.set(x,0,z);p.rotation.y=yaw;
-    box('plaster',walls[i%3],0,h/2,0,w,h,d,p);
+    const wall=box('plaster',walls[i%3],0,h/2,0,w,h,d,p);
+    // Distort only the render mesh; collision uses the original footprint.
+    const verts=wall.getVerticesData(B.VertexBuffer.PositionKind);
+    for(let j=0;j<verts.length;j+=3){const a=verts[j],b=verts[j+1],c=verts[j+2];verts[j]+=.022*Math.sin(a*13+b*9+c*4);verts[j+2]+=.024*Math.sin(a*6-b*11+c*7);}
+    const norms=[];B.VertexData.ComputeNormals(verts,wall.getIndices(),norms);wall.setVerticesData(B.VertexBuffer.PositionKind,verts);wall.setVerticesData(B.VertexBuffer.NormalKind,norms);
+    box('stone footing',stone,0,.14,0,w+.08,.28,d+.08,p);
+    for(const x of [-w/2,w/2])for(const z of [-d/2,d/2])box('corner timber',wood,x,h/2,z,.14,h,.14,p);
     // Two sloped boards meet at the ridge; stepped gable infill closes the ends.
     const run=w/2+.24,rise=1.08;
     for(const sign of [-1,1])box('pitched roof',roofs[i%3],sign*run/2,h+rise/2,0,Math.hypot(run,rise),.14,d+.6,p).rotation.z=-sign*Math.atan2(rise,run);
+    // Overlapping roof courses cast small shadows onto the main thatch plane.
+    for(const sign of [-1,1])for(let row=0;row<7;row++){
+      const u=(row+.5)/7;const course=box('thatch course',roofs[i%3],sign*run*u,h+rise*(1-u)+.075,0,Math.hypot(run,rise)/6,.074,d+.61+(.04*Math.sin(row*4+i)),p);
+      course.rotation.z=-sign*Math.atan2(rise,run);
+    }
     for(let k=0;k<8;k++)box('gable',walls[i%3],0,h+(k+.5)*rise/8,0,w*(1-(k+.5)/8),rise/8+.012,d,p);
-    box('door',wood,0,.66,-d/2-.045,.72,1.32,.09,p);
+    for(let j=0;j<6;j++)box('door stave',wood,(j-2.5)*.12,.66,-d/2-.048,.114,1.32,.092,p);
+    for(const y of [.29,1.04])box('door brace',wood,0,y,-d/2-.102,.72,.09,.052,p);
     for(const u of [-.32,.32]){box('window frame',wood,w*u,1.25,-d/2-.045,.62,.64,.09,p);box('warm glass',glass,w*u,1.25,-d/2-.1,.47,.48,.025,p);box('mullion',wood,w*u,1.25,-d/2-.12,.035,.48,.025,p);}
-    if(i%2===0)box('chimney',stone,w*.24,h+.9,d*.17,.47,1.2,.44,p);
+    for(const u of [-.32,.32])box('window sill',wood,w*u,.91,-d/2-.12,.73,.09,.26,p);
+    if(i%2===0){box('chimney',stone,w*.24,h+.9,d*.17,.47,1.2,.44,p);box('chimney cap',stone,w*.24,h+1.52,d*.17,.63,.13,.59,p);}
     footprints.push({x,z,c:Math.cos(yaw),s:Math.sin(yaw),w:w/2,d:d/2});
   }
   [[-5,5,-.18,3.5,3.3,2.3],[5,6,.23,4,3.2,2.55],[-9,1,.29,3.3,3,2.15],[9,.2,-.35,3.7,3.5,2.4],[-5,11,2.8,3.3,3,2.3],[5,12,3.4,3.8,3.1,2.5]].forEach((a,i)=>house(...a,i));
+  const canopies=[];
   // Place silhouettes along the perimeter, preserving the approach to the green.
   for(let i=0;i<12;i++){const side=i%2?1:-1,x=side*(10+rand()*5),z=-4+i*1.85,k=.72+rand()*.54;
     cyl('trunk',wood,x,.8*k,z,1.6*k,.19*k,.34*k);
-    for(let j=0;j<3;j++)cyl('faceted foliage',j===2?leaf2:leaf,x+(rand()-.5)*.35,1.7*k+j*.58*k,z,1.55*k,0,(2.4-j*.46)*k,null,7);
+    for(let j=0;j<3;j++)canopies.push(cyl('faceted foliage',j===2?leaf2:leaf,x+(rand()-.5)*.35,1.7*k+j*.58*k,z,1.55*k,0,(2.4-j*.46)*k,null,11));
     const r=sphere('faceted rock',stone,x-1.05,.23,z-.7,.9,.48,.72);r.rotation.set(rand(),rand()*6,0);
   }
   for(const side of [-1,1])for(let i=0;i<7;i++){const x=side*(3+i*.63);box('fence post',wood,x,.43,-4,.13,.86,.14);if(i<6)for(const y of [.3,.62])box('fence rail',wood,x+side*.315,y,-4,.65,.09,.09);}
-  for(let i=0;i<11;i++){const a=i*Math.PI*2/11;const r=box('hearth stone',stone,2.8+.71*Math.cos(a),.15,2.35+.71*Math.sin(a),.36,.3,.27);r.rotation.y=-a;}
+  for(let i=0;i<11;i++){const a=i*Math.PI*2/11;const r=sphere('hearth stone',stone,2.8+.71*Math.cos(a),.13,2.35+.71*Math.sin(a),.39+.05*Math.sin(i*7),.27+.05*Math.cos(i*3),.31);r.rotation.set(.2*Math.sin(i),-a,i*.13);}
+  // Dry stone well: staggered courses and an open middle. No water shader.
+  for(let row=0;row<3;row++)for(let j=0;j<14;j++){
+    const a=(j+row*.5)*Math.PI*2/14;
+    const rock=sphere('well stone',stone,-2.55+.68*Math.cos(a),.115+row*.205,5.42+.68*Math.sin(a),.34+.055*Math.sin(a*8),.235,.29);
+    rock.rotation.set(.13*Math.sin(j),-a,.24*Math.cos(j));
+  }
   const flame=sphere('ember flame',glass,2.8,.36,2.35,.43,.74,.43);
+  // Paint a radial alpha falloff for soft billboards; additive blending adds
+  // light without leaving dark rectangles where the flame sprites overlap.
+  const sprite=new B.DynamicTexture('soft ember sprite',64,scene,false),sc=sprite.getContext(),falloff=sc.createRadialGradient(32,32,0,32,32,31);
+  falloff.addColorStop(0,'rgba(255,255,255,1)');falloff.addColorStop(.35,'rgba(255,222,149,.72)');falloff.addColorStop(1,'rgba(255,100,37,0)');sc.fillStyle=falloff;sc.fillRect(0,0,64,64);sprite.hasAlpha=true;sprite.update();
+  const sparks=new B.ParticleSystem('hearth sparks',240,scene);sparks.particleTexture=sprite;sparks.emitter=V(2.8,.24,2.35);sparks.minEmitBox=V(-.14,0,-.14);sparks.maxEmitBox=V(.14,.07,.14);sparks.direction1=V(-.31,.75,-.28);sparks.direction2=V(.28,1.35,.33);sparks.minSize=.025;sparks.maxSize=.24;sparks.minLifeTime=.36;sparks.maxLifeTime=1.25;sparks.emitRate=112;sparks.minEmitPower=.45;sparks.maxEmitPower=1.2;sparks.color1=new B.Color4(1,.43,.08,.85);sparks.color2=new B.Color4(1,.76,.31,.78);sparks.colorDead=new B.Color4(.7,.12,.02,0);sparks.blendMode=B.ParticleSystem.BLENDMODE_ADD;sparks.start();flame.visibility=.24;
   const fire=new B.PointLight('hearth glow',V(2.8,.83,2.35),scene);fire.diffuse=color('#ff9c57');fire.range=8;
   for(let i=0;i<3;i++){cyl('barrel',wood,3.6+i*.56,.32,4.2,.64,.47,.53);cyl('barrel hoop',stone,3.6+i*.56,.42,4.2,.055,.51,.52);}
   box('supply crate',wood,-3.4,.33,4.1,.7,.66,.68).rotation.y=.2;
@@ -71,6 +160,15 @@ addEventListener('DOMContentLoaded', () => {
     return {root,rig};}
   const npc=humanoid('village keeper',tunic), player=humanoid('traveler',coat);npc.root.position.set(-1.8,0,2.5);npc.root.rotation.y=2.7;player.root.position.set(0,0,-7);
   const camera=new B.FreeCamera('view',V(0,1.67,-7),scene);camera.minZ=.045;camera.fov=.9;
+  // Filmic post stack: ACES preserves the color of bright flame and windows;
+  // bloom is deliberately narrow, and the focus plane follows camera distance.
+  const post=new B.DefaultRenderingPipeline('dusk grade',true,scene,[camera]);
+  post.samples=1;post.fxaaEnabled=true;post.bloomEnabled=true;post.bloomThreshold=.72;post.bloomWeight=.19;post.bloomKernel=48;post.bloomScale=.5;
+  post.sharpenEnabled=true;post.sharpen.edgeAmount=.12;post.depthOfFieldEnabled=true;post.depthOfField.fStop=3.8;post.depthOfField.focalLength=38;
+  const grade=scene.imageProcessingConfiguration;grade.toneMappingEnabled=true;grade.toneMappingType=B.ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=1.09;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.35;
+  // Low mode removes the most expensive fullscreen passes and soft-shadow taps.
+  const quality=document.createElement('button');quality.textContent='Quality: High';quality.style.cssText='margin-top:7px;background:#222b40;color:#ffe2b6;border:1px solid #7c6956;border-radius:4px;padding:4px 8px';document.querySelector('aside').append(quality);
+  quality.onclick=()=>{const high=!post.depthOfFieldEnabled;post.depthOfFieldEnabled=high;post.bloomEnabled=high;shadows.usePercentageCloserFiltering=high;if(!high)shadows.usePoissonSampling=true;quality.textContent='Quality: '+(high?'High':'Low');};
   // No Babylon camera inputs: input changes the actor heading and the camera orbit independently.
   const keys=new Set(), clamp=(x,a,b)=>Math.min(b,Math.max(a,x));let yaw=0,pitch=-.035,distance=0,zoom=0,time=0;
   canvas.addEventListener('click',()=>{const lock=canvas.requestPointerLock?.();if(lock?.catch)lock.catch(()=>{mode.textContent='Pointer lock unavailable in this browser';});});
@@ -80,8 +178,16 @@ addEventListener('DOMContentLoaded', () => {
   /** Test the player's padded footprint in each house's local coordinates. */
   function free(x,z){return Math.abs(x)<40&&Math.abs(z)<40&&!footprints.some(b=>{const dx=x-b.x,dz=z-b.z;return Math.abs(b.c*dx-b.s*dz)<b.w+.27&&Math.abs(b.s*dx+b.c*dz)<b.d+.27;});}
   const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u);};
+  // Thin instances share one geometry and one draw call. A slight rotation
+  // around each blade's base makes coherent gusts without moving footprints.
+  const blades=new B.Mesh('grass blades',scene),bladeData=new B.VertexData();
+  bladeData.positions=[-.035,0,0,.035,0,0,.018,.25,.065,0,0,-.042,0,0,.042,.055,.22,.012];bladeData.indices=[0,1,2,3,4,5];bladeData.normals=[];B.VertexData.ComputeNormals(bladeData.positions,bladeData.indices,bladeData.normals);bladeData.applyToMesh(blades);
+  const bladeMat=mat('meadow blades','#65704b');bladeMat.backFaceCulling=false;blades.material=bladeMat;blades.receiveShadows=true;blades.doNotSyncBoundingInfo=true;blades.alwaysSelectAsActiveMesh=true;
+  const tufts=[];for(let i=0;i<1100;i++){const x=(rand()-.5)*43,z=(rand()-.5)*40+5;if(Math.abs(x)<1.7||Math.abs(z-1)<1.25||!free(x,z)||Math.hypot(x-2.8,z-2.35)<1.15)continue;const a=.42+rand()*.85;tufts.push({x,z,a,r:rand()*6.28});}
+  const matrices=new Float32Array(tufts.length*16), matrix=B.Matrix.Identity(), scaling=V(1,1,1), offset=V(0,0,0), rotation=new B.Quaternion();
+  blades.thinInstanceSetBuffer('matrix',matrices,16,false);
   // Freeze decorative transforms to avoid rebuilding world matrices each frame.
-  const dynamic=new Set([flame,...npc.root.getChildMeshes(),...player.root.getChildMeshes()]);scene.meshes.forEach(m=>{if(!dynamic.has(m))m.freezeWorldMatrix();});
+  const dynamic=new Set([flame,...canopies,...npc.root.getChildMeshes(),...player.root.getChildMeshes()]);scene.meshes.forEach(m=>{if(!dynamic.has(m))m.freezeWorldMatrix();});
   engine.runRenderLoop(()=>{
     const dt=Math.min(engine.getDeltaTime()/1000,.04);time+=dt;const ease=1-Math.exp(-9*dt);
     const pos=player.root.position, sx=Math.sin(yaw), cz=Math.cos(yaw);
@@ -106,6 +212,12 @@ addEventListener('DOMContentLoaded', () => {
     camera.setTarget(eye.add(forward.scale((1-smooth(1,4,distance))*8)).add(V(sx*high*4,0,cz*high*4)));
     player.root.getChildMeshes().forEach(m=>{m.visibility=smooth(.62,1.65,distance);});
     const label=distance<.05?'First person':distance>11?'Village overview':'Third person';if(mode.textContent!==label)mode.textContent=label;
+    fire.diffuse.set(1,.45+.075*Math.sin(time*5.9),.21+.05*Math.sin(time*8.1));
+    post.depthOfField.focusDistance=distance<.3?7800:Math.max(3500,(distance+2)*1050);
+    stars.forEach((star,i)=>star.visibility=.68+.30*Math.sin(time*(.7+i%5*.17)+i*6));
+    canopies.forEach((mesh,i)=>{mesh.rotation.x=.027*Math.sin(time*.92+i*.49);mesh.rotation.z=.034*Math.sin(time*.72+i*.41);});
+    tufts.forEach(({x,z,a,r},i)=>{scaling.set(a,a,a);offset.set(x,.009,z);B.Quaternion.RotationYawPitchRollToRef(r,.16*Math.sin(time*1.6+x*.27+z*.33),.09*Math.cos(time*1.2+z*.41),rotation);B.Matrix.ComposeToRef(scaling,rotation,offset,matrix);matrix.copyToArray(matrices,i*16);});
+    blades.thinInstanceBufferUpdated('matrix');
     scene.render();
   });
   addEventListener('resize',()=>engine.resize());
