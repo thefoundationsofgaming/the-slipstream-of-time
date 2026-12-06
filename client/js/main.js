@@ -1,4 +1,5 @@
 /** @file Boots the title scene and checks the same-origin server independently of WebGL. */
+import { initScreens } from './screens.js';
 import * as accounts from './accounts.js';
 import { initBackdrop } from './backdrop.js';
 
@@ -177,4 +178,6 @@ function setupAccounts() {
   }, true);
 }
 
-setupAccounts();
+const start = document.querySelector('#start-screen');
+if (start) void initScreens(start);
+else setupAccounts();
