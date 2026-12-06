@@ -81,3 +81,9 @@ The world is one object wearing many eras. Everything persists across slips: the
 - The code and assets the page uses live as separate files that index.html loads. One entry point, not one inlined file: the single-page experience is the shape, not byte-squeezing.
 - The Node.js server serves this page and its files over HTTPS, per the SERVER ruling.
 - Possible later, not the shipping shape: a build step that bundles a single self-contained demo file for showing the game off in one hand.
+
+## RECOVERY MAIL (ruling, December 6, 2026)
+
+- When password recovery is built, the server sends mail through Nodemailer using the studio Gmail account over SMTP. No self-hosted mail server, ever.
+- SMTP credentials live in server environment variables, never in the repository and never in chat.
+- Scope: this ruling fixes only how mail leaves the building. The recovery and reset flow itself remains a later leg, unbuilt.
