@@ -1,0 +1,55 @@
+# THE SLIPSTREAM OF TIME — FOUNDING DESIGN
+
+The founding design of The Slipstream of Time, as settled by Relic & Ember Studios on December 6, 2026. This document is append-only: rulings here are canon and are amended by appending, never by silent rewriting.
+
+## THE ONE LAW
+
+The world is one object wearing many eras. Everything persists across slips: the world, its places, its people, and eventually the player's understanding of it. This law governs every ruling below.
+
+## THE SLIP
+
+- The stream slips without warning: the whole world slips together, every player in it at once. One sky tearing open for everybody.
+- Slips are global, never personal. Two players are never standing in the same place in different eras.
+- Rhythm: unpredictable, averaging a few slips per day. A play session mostly lives in one era, but logging in tomorrow is always a little lottery ticket.
+- The stream jumps freely: any era to any era, no fixed order. Predictability is the enemy of the slip.
+- At launch, nobody in the world understands why this happens. Slips are weather: a fact of life people survive and build around.
+- The long arc: as you play, you learn. The slips become the story, and the endgame is the possibility of controlling your own time streams. Mastery, not a bigger sword.
+
+## THE ERAS
+
+- Three at launch: medieval fantasy; post-apocalyptic; future science fiction.
+- Eras are data, not code. New eras can slip in for years without touching the engine.
+- The same world in each era: the same places twisted into new ages. The village square is a market plaza, then a trading post in the ash, then a docking bay.
+
+## PERSISTENCE
+
+- Places: what players change in one era echoes into all of them. Build a watchtower in the medieval era and its ruin stands in the post-apocalyptic one. Scars and growth inherit across the stream, forward and backward. The world's history is player-written.
+- People: souls persist like places. The blacksmith selling swords in the medieval era is the same soul running a scrap stall in the ash and a fabricator bay in the sci-fi era, and he remembers you across eras. The whole civilization is slowly becoming aware something is wrong with time.
+- Gear: what you carry translates with the world. The sword becomes whatever a sword is in the new era; same soul, different clothes. Rare anchor items refuse to translate and stay literally themselves: a knight holding one stubborn out-of-time revolver. Anchors are precious and story-rich.
+
+## THE PLAYER
+
+- Players are natives of this world, born under this sky like everyone else. Not visitors, not chosen ones.
+- The only thing that makes players special is that they are the ones bold enough to pull the thread. Mastery of the streams comes from understanding, not from being selected.
+
+## THE LOOP
+
+- Fight monsters, gather resources, cook food, craft items, do quests. The proven cozy-grind core, wearing a different coat every era.
+
+## COMBAT
+
+- Real-time, the classic MMO feel: live movement and swings on screen, with the server running tidy authoritative ticks underneath. Feels alive, runs honest. Full reflex-action netcode is explicitly out of scope; this is the shape that holds netcode-safe in a browser.
+
+## THE ONLINE SHAPE
+
+- The destination is one big persistent world: everybody in it, the full dream.
+- Build approach (Ember's hands-half ruling, accepted): stage the approach so the dream is never trimmed. Early worlds may be smaller shared worlds, but the design never assumes fragmentation, and the seams must never show if worlds grow together.
+
+## OPEN QUESTIONS (to be settled by Relic's gut, appended as rulings)
+
+- Death rules across eras.
+- The why underneath the slips: what is actually wrong with time. To be discovered as story, not decided lightly.
+- What slips cost, if anything.
+- Era roster growth beyond the launch three.
+- Business and money questions: deferred entirely, the owner's word.
+- Relationship to the RPG Foundation: the Foundation is paused and nothing is presumed; no ruling yet on whether this game is built with it, on it, or beside it.
