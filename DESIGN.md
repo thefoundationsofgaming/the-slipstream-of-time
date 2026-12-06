@@ -60,3 +60,10 @@ The world is one object wearing many eras. Everything persists across slips: the
 - One hard rule from day one: all storage talks through a single data-access layer. No direct database calls scattered through game code. Game code asks the seam; the seam talks to SQLite.
 - Why: when real servers are purchased and the shared world needs heavier lifting, the swap to a heavier database (Postgres or similar) happens in one room, not a rewrite. The seam is the upgrade path.
 - Heavier server infrastructure is deliberately deferred until it can be purchased and run for real. Until then, SQLite carries everything.
+
+## SERVER (ruling, December 6, 2026)
+
+- The server is Node.js.
+- One process does both jobs at first: it serves the game over HTTPS, and it handles multiplayer account and character checks (sign-in, account validity, character ownership and validation).
+- The server is the authority. The client is never trusted to vouch for its own account or character state; every check happens server-side.
+- When the shared world grows, the live-world simulation may split into its own process while HTTPS and account checks stay where they are. Same staged philosophy as storage: seams now, upgrades later, no rewrites.
