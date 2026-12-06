@@ -1,5 +1,5 @@
 /**
- * @file All three paintings are canon. Each visit picks one at random,
+ * @file All three paintings are canon. By default each visit picks one at random,
  * like a small slip of its own.
  */
 const paintings = [
@@ -9,10 +9,14 @@ const paintings = [
 ];
 
 /** Apply one painting to the decorative layer for this page load.
- * @param {HTMLElement} layer The backdrop behind the canvas and title UI.
+ * @param {HTMLElement} layer The backdrop behind the title UI.
+ * @param {string} [preference="random"] Painting filename stem, or random.
+ * @returns {string} Background image value, reusable when switching back to Random.
  */
-export function initBackdrop(layer) {
+export function initBackdrop(layer, preference = "random") {
   // Choose once without remembering earlier visits; repeats are intentional.
-  const index = Math.floor(Math.random() * paintings.length);
-  layer.style.backgroundImage = `url("${paintings[index]}")`;
+  const painting = paintings.find((path) => path.endsWith(`/${preference}.jpg`))
+    ?? paintings[Math.floor(Math.random() * paintings.length)];
+  layer.style.backgroundImage = `url("${painting}")`;
+  return layer.style.backgroundImage;
 }
