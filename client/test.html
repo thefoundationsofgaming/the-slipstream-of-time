@@ -124,10 +124,10 @@ addEventListener('DOMContentLoaded', () => {
     const verts=wall.getVerticesData(B.VertexBuffer.PositionKind);
     for(let j=0;j<verts.length;j+=3){const a=verts[j],b=verts[j+1],c=verts[j+2];verts[j]+=.022*Math.sin(a*13+b*9+c*4);verts[j+2]+=.024*Math.sin(a*6-b*11+c*7);}
     const norms=[];B.VertexData.ComputeNormals(verts,wall.getIndices(),norms);wall.setVerticesData(B.VertexBuffer.PositionKind,verts);wall.setVerticesData(B.VertexBuffer.NormalKind,norms);
-    box('stone footing',stone,0,.14,0,w+.08,.28,d+.08,p);
+    box('stone footing',stone,0,.14,.015,w+.08,.28,d+.05,p);
     for(const x of [-w/2,w/2])for(const z of [-d/2,d/2])box('corner timber',wood,x,h/2,z,.14,h,.14,p);
     // Two sloped boards meet at the ridge; stepped gable infill closes the ends.
-    const run=w/2+.24,rise=1.08;
+    const run=w/2+.24,rise=1.12+(i%3)*.09;
     for(const sign of [-1,1])box('pitched roof',roofs[i%3],sign*run/2,h+rise/2,0,Math.hypot(run,rise),.14,d+.6,p).rotation.z=-sign*Math.atan2(rise,run);
     // Overlapping roof courses cast small shadows onto the main thatch plane.
     for(const sign of [-1,1])for(let row=0;row<7;row++){
@@ -135,14 +135,19 @@ addEventListener('DOMContentLoaded', () => {
       course.rotation.z=-sign*Math.atan2(rise,run);
     }
     for(let k=0;k<8;k++)box('gable',walls[i%3],0,h+(k+.5)*rise/8,0,w*(1-(k+.5)/8),rise/8+.012,d,p);
-    for(let j=0;j<6;j++)box('door stave',wood,(j-2.5)*.12,.66,-d/2-.048,.114,1.32,.092,p);
-    for(const y of [.29,1.04])box('door brace',wood,0,y,-d/2-.102,.72,.09,.052,p);
-    for(const u of [-.32,.32]){box('window frame',wood,w*u,1.25,-d/2-.045,.62,.64,.09,p);box('warm glass',glass,w*u,1.25,-d/2-.1,.47,.48,.025,p);box('mullion',wood,w*u,1.25,-d/2-.12,.035,.48,.025,p);}
-    for(const u of [-.32,.32])box('window sill',wood,w*u,.91,-d/2-.12,.73,.09,.26,p);
-    if(i%2===0){box('chimney',stone,w*.24,h+.9,d*.17,.47,1.2,.44,p);box('chimney cap',stone,w*.24,h+1.52,d*.17,.63,.13,.59,p);}
+    // The closed door is a facade, not a traversable portal. Measure the
+    // clear visual opening inside the posts and under the lintel.
+    const doorW=1.20, doorH=2.23, front=-d/2;
+    for(let j=0;j<6;j++)box('door stave',wood,(j-2.5)*doorW/6,doorH/2,front-.055,doorW/6-.006,doorH,.092,p);
+    for(const y of [.49,1.76])box('door brace',wood,0,y,front-.114,doorW,.09,.052,p);
+    for(const sign of [-1,1])box('door jamb',wood,sign*(doorW/2+.06),doorH/2,front-.09,.12,doorH,.18,p);
+    box('door lintel',wood,0,doorH+.075,front-.09,doorW+.24,.15,.18,p);
+    for(const u of [-.32,.32]){box('window frame',wood,w*u,1.40,-d/2-.045,.66,.70,.09,p);box('warm glass',glass,w*u,1.40,-d/2-.1,.47,.48,.025,p);box('mullion',wood,w*u,1.40,-d/2-.12,.035,.48,.025,p);}
+    for(const u of [-.32,.32])box('window sill',wood,w*u,1.005,-d/2-.12,.73,.09,.26,p);
+    if(i%2===0){box('chimney',stone,w*.24,h+.98,d*.17,.47,1.26,.44,p);box('chimney cap',stone,w*.24,h+1.66,d*.17,.63,.13,.59,p);}
     footprints.push({x,z,c:Math.cos(yaw),s:Math.sin(yaw),w:w/2,d:d/2});
   }
-  [[-5,5,-.18,3.5,3.3,2.3],[5,6,.23,4,3.2,2.55],[-9,1,.29,3.3,3,2.15],[9,.2,-.35,3.7,3.5,2.4],[-5,11,2.8,3.3,3,2.3],[5,12,3.4,3.8,3.1,2.5]].forEach((a,i)=>house(...a,i));
+  [[-5,5,-.18,3.5,3.3,2.70],[5,6,.23,4,3.2,2.85],[-9,1,.29,3.3,3,2.62],[9,.2,-.35,3.7,3.5,2.76],[-5,11,2.8,3.3,3,2.68],[5,12,3.4,3.8,3.1,2.82]].forEach((a,i)=>house(...a,i));
   const canopies=[];
   // Place silhouettes along the perimeter, preserving the approach to the green.
   for(let i=0;i<12;i++){const side=i%2?1:-1,x=side*(10+rand()*5),z=-4+i*1.85,k=.72+rand()*.54;
@@ -150,10 +155,10 @@ addEventListener('DOMContentLoaded', () => {
     for(let j=0;j<3;j++)canopies.push(cyl('faceted foliage',j===2?leaf2:leaf,x+(rand()-.5)*.35,1.7*k+j*.58*k,z,1.55*k,0,(2.4-j*.46)*k,null,11));
     const r=sphere('faceted rock',stone,x-1.05,.23,z-.7,.9,.48,.72);r.rotation.set(rand(),rand()*6,0);
   }
-  for(const side of [-1,1])for(let i=0;i<7;i++){const x=side*(3+i*.63);box('fence post',wood,x,.43,-4,.13,.86,.14);if(i<6)for(const y of [.3,.62])box('fence rail',wood,x+side*.315,y,-4,.65,.09,.09);}
+  for(const side of [-1,1])for(let i=0;i<7;i++){const x=side*(3+i*.63);box('fence post',wood,x,.53,-4,.13,1.06,.14);if(i<6)for(const y of [.35,.79])box('fence rail',wood,x+side*.315,y,-4,.65,.09,.09);}
   for(let i=0;i<11;i++){const a=i*Math.PI*2/11;const r=sphere('hearth stone',stone,2.8+.71*Math.cos(a),.13,2.35+.71*Math.sin(a),.39+.05*Math.sin(i*7),.27+.05*Math.cos(i*3),.31);r.rotation.set(.2*Math.sin(i),-a,i*.13);}
   // Dry stone well: staggered courses and an open middle. No water shader.
-  for(let row=0;row<3;row++)for(let j=0;j<14;j++){
+  for(let row=0;row<5;row++)for(let j=0;j<14;j++){
     const a=(j+row*.5)*Math.PI*2/14;
     const rock=sphere('well stone',stone,-2.55+.68*Math.cos(a),.115+row*.205,5.42+.68*Math.sin(a),.34+.055*Math.sin(a*8),.235,.29);
     rock.rotation.set(.13*Math.sin(j),-a,.24*Math.cos(j));
@@ -165,12 +170,15 @@ addEventListener('DOMContentLoaded', () => {
   falloff.addColorStop(0,'rgba(255,255,255,1)');falloff.addColorStop(.35,'rgba(255,222,149,.72)');falloff.addColorStop(1,'rgba(255,100,37,0)');sc.fillStyle=falloff;sc.fillRect(0,0,64,64);sprite.hasAlpha=true;sprite.update();
   const sparks=new B.ParticleSystem('hearth sparks',240,scene);sparks.particleTexture=sprite;sparks.emitter=V(2.8,.24,2.35);sparks.minEmitBox=V(-.14,0,-.14);sparks.maxEmitBox=V(.14,.07,.14);sparks.direction1=V(-.31,.75,-.28);sparks.direction2=V(.28,1.35,.33);sparks.minSize=.025;sparks.maxSize=.24;sparks.minLifeTime=.36;sparks.maxLifeTime=1.25;sparks.emitRate=112;sparks.minEmitPower=.45;sparks.maxEmitPower=1.2;sparks.color1=new B.Color4(1,.43,.08,.85);sparks.color2=new B.Color4(1,.76,.31,.78);sparks.colorDead=new B.Color4(.7,.12,.02,0);sparks.blendMode=B.ParticleSystem.BLENDMODE_ADD;sparks.start();flame.visibility=.24;
   const fire=new B.PointLight('hearth glow',V(2.8,.83,2.35),scene);fire.diffuse=color('#ff9c57');fire.range=8;
-  for(let i=0;i<3;i++){cyl('barrel',wood,3.6+i*.56,.32,4.2,.64,.47,.53);cyl('barrel hoop',stone,3.6+i*.56,.42,4.2,.055,.51,.52);}
-  box('supply crate',wood,-3.4,.33,4.1,.7,.66,.68).rotation.y=.2;
+  for(let i=0;i<3;i++){cyl('barrel',wood,3.6+i*.56,.45,4.2,.90,.47,.53);cyl('barrel hoop',stone,3.6+i*.56,.59,4.2,.055,.51,.52);}
+  box('supply crate',wood,-3.4,.26,4.1,.7,.52,.68).rotation.y=.2;
   /** Rig two models from the same primitive recipe. The root is at foot height;
    *  all animation is applied to the child rig, not physics or camera anchors. */
   const skin=mat('skin','#cd9779'), hair=mat('hair','#433039'), tunic=mat('keeper','#9c6153'), coat=mat('traveler','#56848c');
   function humanoid(name,shirt){const root=new B.TransformNode(name,scene),rig=new B.TransformNode(name+' rig',scene);rig.parent=root;
+    // Human-scale anchor: both shared rigs stand 1.75 units sole to hair.
+    // The unscaled source peaks at 1.89; scale meshes only, never movement.
+    rig.scaling.setAll(1.75/1.89);
     box('torso',shirt,0,1.19,0,.47,.59,.27,rig);box('belt',wood,0,.94,0,.48,.085,.29,rig);
     sphere('head',skin,0,1.66,0,.33,.39,.34,rig);sphere('hair cap',hair,0,1.78,-.028,.35,.22,.35,rig);box('nose',skin,0,1.64,.17,.075,.08,.09,rig);
     for(const sign of [-1,1]){const x=sign*.145;box('leg',wood,x,.49,0,.18,.69,.21,rig);box('boot',hair,x,.115,.06,.2,.23,.33,rig);
