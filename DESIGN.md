@@ -74,3 +74,10 @@ The world is one object wearing many eras. Everything persists across slips: the
 - Why: a fully ready JavaScript engine built for the browser: rendering, scene management, input, audio, particles, a built-in GUI system, animation, glTF support, and a debugging inspector, all maintained seriously and web-first.
 - Accepted costs, eyes open: a heavier bundle than a bare renderer, and its architectural opinions must be respected rather than fought. For a standard-shaped online RPG, its opinions are mostly the ones we would hold anyway.
 - Scope of this ruling: the client only. The Node.js server ruling is untouched, and the RPG Foundation keeps its own separate law (three.js, zero dependencies); this ruling applies to The Slipstream of Time alone.
+
+## CLIENT SHAPE (ruling, December 6, 2026)
+
+- The game is one page. index.html is the entire client: sign-in, menus, and the world all happen inside that single page. There is no second HTML page and no navigation between pages.
+- The code and assets the page uses live as separate files that index.html loads. One entry point, not one inlined file: the single-page experience is the shape, not byte-squeezing.
+- The Node.js server serves this page and its files over HTTPS, per the SERVER ruling.
+- Possible later, not the shipping shape: a build step that bundles a single self-contained demo file for showing the game off in one hand.
