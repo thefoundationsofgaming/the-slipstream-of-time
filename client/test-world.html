@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Slipstream | Watchtower Valley</title>
+<style>html,body,canvas{margin:0;width:100%;height:100%;display:block;background:#151b2e;overflow:hidden}aside{position:absolute;top:16px;left:16px;background:#14192de8;color:#ffe2b6;padding:12px 16px;border:1px solid #7c6956;border-radius:8px;font:14px system-ui}small{display:block;margin-top:5px}</style>
+<script defer src="https://cdn.jsdelivr.net/npm/babylonjs@9.38.1/babylon.js"></script>
+<canvas id="world" aria-label="Procedural village"></canvas><aside><b>Slipstream · Code-only village study</b><small>Click to look · WASD to walk · Shift to jog · Scroll to zoom · Esc to release</small><small id="mode">First person</small></aside>
+<script>
+/** Initialize after the deferred, pinned Babylon build has loaded. */
+addEventListener('DOMContentLoaded', () => {
+  const B=window.BABYLON, canvas=document.querySelector('#world'), mode=document.querySelector('#mode');
+  if(!B || !B.Engine.isSupported()){mode.textContent='Babylon or WebGL unavailable';return;}
+  const V=(x,y,z)=>new B.Vector3(x,y,z), color=B.Color3.FromHexString;
+  const engine=new B.Engine(canvas,true), scene=new B.Scene(engine);
+  engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/1.5));
+  scene.clearColor=new B.Color4(.12,.15,.24,1);
+  scene.fogMode=B.Scene.FOGMODE_EXP2;scene.fogDensity=.022;scene.fogColor=color('#626780');
+  const sky=new B.HemisphericLight('evening sky',V(0,1,0),scene);sky.intensity=.63;sky.groundColor=color('#665647');
+  const moonlight=new B.DirectionalLight('moonlight',V(.6,-1,.4),scene);moonlight.intensity=1.85;moonlight.position.set(-17,26,-12);moonlight.shadowMinZ=1;moonlight.shadowMaxZ=175;
+  moonlight.diffuse=color('#d7c0a4');
+  // Fixed shadow bounds cover the village rather than wasting texels on the sky.
+  moonlight.direction.set(.52,-1,.34);moonlight.shadowOrthoScale=.05;moonlight.shadowFrustumSize=82;
+  const shadows=new B.ShadowGenerator(1024,moonlight);shadows.usePercentageCloserFiltering=true;shadows.filteringQuality=B.ShadowGenerator.QUALITY_MEDIUM;shadows.bias=.0012;shadows.normalBias=.035;
+  // PBR and IBL are the first photoreal levers: calibrated dielectric roughness,
+  // fine surface normals and a prefiltered environment give highlights real width.
+  // Official Babylon lighting data only; no external surface or sprite art.
+  scene.environmentTexture=B.CubeTexture.CreateFromPrefilteredData('https://assets.babylonjs.com/environments/environmentSpecular.env',scene);
+  scene.environmentIntensity=.34;
+  const finishes=new Map();
+  function surface(kind){
+    if(finishes.has(kind))return finishes.get(kind);
+    const n=128, heights=new Float32Array(n*n);let state=1729;
+    const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+    const grain=kind==='wood'||kind==='thatch';
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const u=x*2*Math.PI/n,v=y*2*Math.PI/n;
+      heights[y*n+x]=grain?.18*Math.sin(u*(kind==='wood'?13:25)+.65*Math.sin(v*2)+.35*Math.sin(v*5))+.065*Math.sin(u*47+Math.sin(v))+.09*random():.09*Math.sin(u*4+v*3)+.07*Math.sin(u*9-v*7)+.18*random();
+    }
+    const normal=new B.DynamicTexture(kind+' normal',n,scene,true),packed=new B.DynamicTexture(kind+' roughness and tint',n,scene,true), tint=new B.DynamicTexture(kind+' albedo detail',n,scene,true);
+    const maps=[normal,packed,tint], pixels=maps.map(m=>m.getContext().createImageData(n,n));
+    const at=(x,y)=>heights[((y+n)%n)*n+(x+n)%n];
+    const base={wood:.73,thatch:.9,stone:.82,plaster:.86,earth:.92}[kind];
+    // Use wrapped central differences for tangent-space normals. Babylon reads
+    // roughness from green; leave blue at zero so these surfaces stay dielectric.
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const a=at(x-1,y)-at(x+1,y),b=at(x,y+1)-at(x,y-1),l=Math.hypot(a,b,1),i=(y*n+x)*4,j=at(x,y);
+      pixels[0].data.set([128+127*a/l,128+127*b/l,128+127/l,255],i);
+      pixels[1].data.set([255,255*(base+.16*j),0,255],i);
+      const c=228+65*j;pixels[2].data.set([c,c,c,255],i);
+    }
+    maps.forEach((m,i)=>{m.getContext().putImageData(pixels[i],0,0);m.update(false);m.anisotropicFilteringLevel=4;m.gammaSpace=i===2;});
+    finishes.set(kind,maps);return maps;
+  }
+  function mat(name,hex,glow){
+    const m=new B.PBRMaterial(name,scene);m.albedoColor=color(hex).toLinearSpace();m.metallic=0;m.roughness=.79;
+    const kind=/cedar/.test(name)?'wood':/shingles/.test(name)?'thatch':/plaster/.test(name)?'plaster':/stone/.test(name)?'stone':/earth|grass/.test(name)?'earth':null;
+    if(kind){const [normal,packed,tint]=surface(kind);m.bumpTexture=normal;m.metallicTexture=packed;m.albedoTexture=tint;m.useRoughnessFromMetallicTextureAlpha=false;m.useRoughnessFromMetallicTextureGreen=true;m.useMetallnessFromMetallicTextureBlue=true;}
+    if(glow){m.emissiveColor=color(glow).toLinearSpace().scale(1.9);}
+    return m;
+  }
+  const grass=mat('grass','#51624e'), dirt=mat('packed earth','#85705c'), wood=mat('cedar','#57423d'), stone=mat('stone','#767888'), glass=mat('lamplight','#f6ae68','#df843a'), leaf=mat('pine','#314e50'), leaf2=mat('pine tips','#476664'), moon=mat('moon','#efe1cb','#ded2b7');
+  const walls=['#ba936f','#a87b63','#b4a38a'].map((c,i)=>mat('plaster '+i,c));
+  const roofs=['#67484b','#6f5654','#515360'].map((c,i)=>mat('shingles '+i,c));
+  /** Parent-local primitives: all dimensions are in world units. */
+  function put(mesh,m,x,y,z,parent){if(parent)mesh.parent=parent;mesh.position.set(x,y,z);mesh.material=m;mesh.receiveShadows=true;
+    if(!/ground|lane|star|moon|flame/.test(mesh.name))shadows.addShadowCaster(mesh);
+    return mesh;}
+  function box(n,m,x,y,z,w,h,d,p){return put(B.MeshBuilder.CreateBox(n,{width:w,height:h,depth:d},scene),m,x,y,z,p);}
+  function sphere(n,m,x,y,z,w,h,d,p){const a=put(B.MeshBuilder.CreateSphere(n,{diameter:1,segments:9},scene),m,x,y,z,p);a.scaling.set(w,h,d);return a;}
+  function cyl(n,m,x,y,z,h,top,bottom,p,sides=8){return put(B.MeshBuilder.CreateCylinder(n,{height:h,diameterTop:top,diameterBottom:bottom,tessellation:sides},scene),m,x,y,z,p);}
+  /** Open-world levers: fixed seed 7201 controls terrain and all scatter.
+   * Human anchor: 1.75 units sole to hair; cottage doors 2.23; eyes 1.67.
+   * The same triangulation is sampled for feet, placement and rendered ground. */
+  const SEED=7201, N=200, STEP=2, EDGE=200;
+  let seed=SEED;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const mix=(a,b,t)=>a+(b-a)*t, sat=t=>Math.max(0,Math.min(1,t)), fade=t=>(t=sat(t),t*t*(3-2*t));
+  function noise(x,z){const i=Math.floor(x),j=Math.floor(z),u=fade(x-i),v=fade(z-j);
+    const hash=(a,b)=>{const n=Math.imul(a,374761393)+Math.imul(b,668265263)+SEED;return (Math.imul(n^(n>>>13),1274126177)>>>0)/4294967296;};
+    return mix(mix(hash(i,j),hash(i+1,j),u),mix(hash(i,j+1),hash(i+1,j+1),u),v);}
+  const tower=[-24,92], lake=[60,48], waterY=-4;
+  const routes=[[[0,-17],[0,16],[-9,33],[-26,47],[-38,67],[-30,82],tower],[[0,1],[11,1],[24,10],[39,19],[49,26]]];
+  /** Distance to geometric centerlines drives paint and vegetation clearance. */
+  function pathDistance(x,z){let d=Infinity;for(const route of routes)for(let k=1;k<route.length;k++){
+    const [a,b]=route[k-1],[c,e]=route[k],u=c-a,v=e-b,t=sat(((x-a)*u+(z-b)*v)/(u*u+v*v));d=Math.min(d,Math.hypot(x-a-t*u,z-b-t*v));}return d;}
+  function shape(x,z){const hill=Math.hypot(x-tower[0],z-tower[1]), basin=Math.hypot((x-lake[0])*.82,z-lake[1]);
+    let y=13*(noise(x/80,z/80)-.45)+4*(noise(x/30,z/30)-.5)+1.4*(noise(x/12,z/12)-.5)+34*(1-fade(hill/82));
+    y=mix(y,34,1-fade((hill-5)/14));y=mix(-9,y,fade((basin-11)/23));
+    return mix(0,y,fade(Math.max((Math.abs(x)-13)/12,(Math.abs(z-4)-13)/12)));}
+  const heights=new Float32Array((N+1)**2), vd=new B.VertexData(), terrain=new B.Mesh('valley ground',scene);
+  vd.positions=[];vd.indices=[];vd.uvs=[];vd.normals=[];
+  for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){const x=i*STEP-EDGE,z=j*STEP-EDGE,k=j*(N+1)+i;
+    heights[k]=shape(x,z);vd.positions.push(x,heights[k],z);vd.uvs.push(i/N,j/N);
+    if(i<N&&j<N)vd.indices.push(k,k+1,k+N+1,k+1,k+N+2,k+N+1);}
+  B.VertexData.ComputeNormals(vd.positions,vd.indices,vd.normals);vd.applyToMesh(terrain);terrain.receiveShadows=true;
+  /** Sample the exact rendered triangle, not the unmeshed noise function. */
+  function ground(x,z){const u=Math.max(0,Math.min(N,(x+EDGE)/STEP)),v=Math.max(0,Math.min(N,(z+EDGE)/STEP));
+    const i=Math.min(N-1,Math.floor(u)),j=Math.min(N-1,Math.floor(v)),a=u-i,b=v-j,k=j*(N+1)+i;
+    const A=heights[k],C=heights[k+1],D=heights[k+N+1],E=heights[k+N+2];return a+b<=1?A+(C-A)*a+(D-A)*b:E+(D-E)*(1-a)+(C-E)*(1-b);}
+  const earth=mat('valley ground','#ffffff'), tex=new B.DynamicTexture('painted valley',1024,scene,true),g=tex.getContext(),pix=g.createImageData(1024,1024);
+  for(let j=0;j<1024;j++)for(let i=0;i<1024;i++){const x=i*400/1024-200,z=200-j*400/1024,n=rand()*15+noise(x/8,z/8)*28;
+    const d=pathDistance(x,z), p=Math.max(1-fade((d-1)/1.25), (ground(x,z)<waterY+1.1?.7:0));
+    pix.data.set([mix(62,122,p)+n,mix(83,94,p)+n,mix(53,64,p)+n,255],4*(i+j*1024));}
+  g.putImageData(pix,0,0);tex.update();earth.albedoTexture=tex;terrain.material=earth;
+  // A shallow basin clips a simple opaque PBR plane at the actual shoreline.
+  const water=mat('lake','#315f6d');water.roughness=.26;water.metallic=.18;
+  const pond=B.MeshBuilder.CreateGround('lake surface',{width:76,height:66},scene);pond.position.set(lake[0],waterY,lake[1]);pond.material=water;
+  const skyMat=new B.StandardMaterial('sky gradient',scene), skyTex=new B.DynamicTexture('sky gradient', {width:4,height:128},scene,false),ctx=skyTex.getContext();
+  skyMat.disableLighting=true;skyMat.emissiveTexture=skyTex;skyMat.backFaceCulling=false;
+  const dome=B.MeshBuilder.CreateSphere('sky dome',{diameter:1300,segments:28,sideOrientation:B.Mesh.BACKSIDE},scene);dome.material=skyMat;dome.applyFog=false;dome.infiniteDistance=true;
+  const sunDisk=sphere('sun flame',mat('sun','#fff1c0','#ffda86'),0,0,0,13,13,13), moonDisk=sphere('moon',moon,0,0,0,9,9,9);
+  sunDisk.applyFog=moonDisk.applyFog=false;
+  const stars=[];for(let i=0;i<110;i++){const a=rand()*Math.PI*2,y=rand()*.94+.05,r=Math.sqrt(1-y*y)*480;
+    const star=sphere('star',moon,r*Math.cos(a),480*y,r*Math.sin(a),.5,.5,.5);star.applyFog=false;stars.push(star);}
+  for(let l=0;l<3;l++){const ridge=new B.Mesh('outer ridge '+l,scene),data=new B.VertexData();data.positions=[];data.indices=[];data.normals=[];
+    for(let i=0;i<=160;i++){const a=i*Math.PI/80,r=300+l*64,h=16+l*9+noise(Math.cos(a)*5+l,Math.sin(a)*5)*34;
+      data.positions.push(r*Math.cos(a),-24,r*Math.sin(a),r*Math.cos(a),h,r*Math.sin(a));if(i){const k=2*i;data.indices.push(k-2,k,k-1,k-1,k,k+1);}}
+    B.VertexData.ComputeNormals(data.positions,data.indices,data.normals);data.applyToMesh(ridge);const m=mat('ridge '+l,'#566679');m.backFaceCulling=false;ridge.material=m;}
+  const footprints=[];
+  /** Build a cottage and store its rotated rectangle for world collision. */
+  function house(x,z,yaw,w,d,h,i){
+    const p=new B.TransformNode('cottage '+i,scene);p.position.set(x,0,z);p.rotation.y=yaw;
+    const wall=box('plaster',walls[i%3],0,h/2,0,w,h,d,p);
+    // Distort only the render mesh; collision uses the original footprint.
+    const verts=wall.getVerticesData(B.VertexBuffer.PositionKind);
+    for(let j=0;j<verts.length;j+=3){const a=verts[j],b=verts[j+1],c=verts[j+2];verts[j]+=.022*Math.sin(a*13+b*9+c*4);verts[j+2]+=.024*Math.sin(a*6-b*11+c*7);}
+    const norms=[];B.VertexData.ComputeNormals(verts,wall.getIndices(),norms);wall.setVerticesData(B.VertexBuffer.PositionKind,verts);wall.setVerticesData(B.VertexBuffer.NormalKind,norms);
+    box('stone footing',stone,0,.14,.015,w+.08,.28,d+.05,p);
+    for(const x of [-w/2,w/2])for(const z of [-d/2,d/2])box('corner timber',wood,x,h/2,z,.14,h,.14,p);
+    // Two sloped boards meet at the ridge; stepped gable infill closes the ends.
+    const run=w/2+.24,rise=1.12+(i%3)*.09;
+    for(const sign of [-1,1])box('pitched roof',roofs[i%3],sign*run/2,h+rise/2,0,Math.hypot(run,rise),.14,d+.6,p).rotation.z=-sign*Math.atan2(rise,run);
+    // Overlapping roof courses cast small shadows onto the main thatch plane.
+    for(const sign of [-1,1])for(let row=0;row<7;row++){
+      const u=(row+.5)/7;const course=box('thatch course',roofs[i%3],sign*run*u,h+rise*(1-u)+.075,0,Math.hypot(run,rise)/6,.074,d+.61+(.04*Math.sin(row*4+i)),p);
+      course.rotation.z=-sign*Math.atan2(rise,run);
+    }
+    for(let k=0;k<8;k++)box('gable',walls[i%3],0,h+(k+.5)*rise/8,0,w*(1-(k+.5)/8),rise/8+.012,d,p);
+    // The closed door is a facade, not a traversable portal. Measure the
+    // clear visual opening inside the posts and under the lintel.
+    const doorW=1.20, doorH=2.23, front=-d/2;
+    for(let j=0;j<6;j++)box('door stave',wood,(j-2.5)*doorW/6,doorH/2,front-.055,doorW/6-.006,doorH,.092,p);
+    for(const y of [.49,1.76])box('door brace',wood,0,y,front-.114,doorW,.09,.052,p);
+    for(const sign of [-1,1])box('door jamb',wood,sign*(doorW/2+.06),doorH/2,front-.09,.12,doorH,.18,p);
+    box('door lintel',wood,0,doorH+.075,front-.09,doorW+.24,.15,.18,p);
+    for(const u of [-.32,.32]){box('window frame',wood,w*u,1.40,-d/2-.045,.66,.70,.09,p);box('warm glass',glass,w*u,1.40,-d/2-.1,.47,.48,.025,p);box('mullion',wood,w*u,1.40,-d/2-.12,.035,.48,.025,p);}
+    for(const u of [-.32,.32])box('window sill',wood,w*u,1.005,-d/2-.12,.73,.09,.26,p);
+    if(i%2===0){box('chimney',stone,w*.24,h+.98,d*.17,.47,1.26,.44,p);box('chimney cap',stone,w*.24,h+1.66,d*.17,.63,.13,.59,p);}
+    footprints.push({x,z,c:Math.cos(yaw),s:Math.sin(yaw),w:w/2,d:d/2});
+  }
+  [[-5,5,-.18,3.5,3.3,2.70],[5,6,.23,4,3.2,2.85],[-9,1,.29,3.3,3,2.62],[9,.2,-.35,3.7,3.5,2.76],[-5,11,2.8,3.3,3,2.68],[5,12,3.4,3.8,3.1,2.82]].forEach((a,i)=>house(...a,i));
+  const ty=ground(...tower), [tx,tz]=tower;
+  cyl('watchtower plinth',stone,tx,ty+.45,tz,1,8,8.8,null,12);
+  cyl('watchtower shaft',stone,tx,ty+6.7,tz,13,5.8,7.1,null,12);
+  for(let i=0;i<5;i++)cyl('stone belt course',stone,tx,ty+1+i*2.55,tz,.17,7.2-i*.27,7.2-i*.27,null,12);
+  box('watchtower door',wood,tx,ty+1.15,tz-3.47,1.12,2.23,.26);
+  cyl('watchtower crown',stone,tx,ty+13.25,tz,.8,7.5,6,null,12);
+  for(let i=0;i<12;i++){const a=i*Math.PI/6;box('crown merlon',stone,tx+3.25*Math.cos(a),ty+14,tz+3.25*Math.sin(a),.82,1.12,.9).rotation.y=-a;}
+  cyl('brazier bowl',stone,tx,ty+14,tz,.65,1.55,.8);
+  const beaconMat=mat('beacon','#ffb359','#ff7b21'),beacon=sphere('watchtower flame',beaconMat,tx,ty+14.68,tz,.78,1.4,.78);
+  const towerLight=new B.PointLight('brazier light',V(tx,ty+15.1,tz),scene);towerLight.diffuse=color('#ffaa60');towerLight.range=17;
+  footprints.push({x:tx,z:tz,c:1,s:0,w:4,d:4});
+  /** Instanced forest batches. Only trunks and rocks contribute solid footprints. */
+  const broad=mat('alder leaves','#697548'), batches=[
+    cyl('trunk batch',wood,0,-200,0,2,.25,.49),cyl('pine lower batch',leaf,0,-200,0,2.5,0,2.8),
+    cyl('pine upper batch',leaf2,0,-200,0,2.1,0,2),sphere('alder crown batch',broad,0,-200,0,2.8,2.4,2.7),sphere('boulder batch',stone,0,-200,0,1,.75,.85)];
+  batches.forEach(m=>{shadows.removeShadowCaster(m);m.isVisible=false;});
+  const solids=new Map(),cell=(x,z)=>Math.floor(x/8)+','+Math.floor(z/8);
+  function obstacle(x,z,r){const k=cell(x,z);if(!solids.has(k))solids.set(k,[]);solids.get(k).push([x,z,r]);}
+  function instance(i,x,y,z,s){const a=batches[i].createInstance('forest '+i);a.position.set(x,y,z);a.scaling.setAll(s);a.rotation.y=rand()*6.28;a.isVisible=true;return a;}
+  for(let i=0;i<1450;i++){const x=(rand()-.5)*390,z=(rand()-.5)*390,y=ground(x,z),k=.65+rand()*1.3;
+    if(Math.hypot(x,z-4)<21||Math.hypot(x-tx,z-tz)<13||pathDistance(x,z)<3.6||y<waterY+.75||noise(x/31,z/31)<.40)continue;
+    if(rand()<.13){instance(4,x,y+.16*k,z,k);obstacle(x,z,.42*k);continue;}
+    instance(0,x,y+.92*k,z,k);if(rand()<.71){instance(1,x,y+2.1*k,z,k);instance(2,x,y+3.15*k,z,k);}else{instance(3,x,y+2.4*k,z,k);}
+    obstacle(x,z,.25*k);}
+  for(const side of [-1,1])for(let i=0;i<7;i++){const x=side*(3+i*.63);box('fence post',wood,x,.53,-4,.13,1.06,.14);if(i<6)for(const y of [.35,.79])box('fence rail',wood,x+side*.315,y,-4,.65,.09,.09);}
+  for(let i=0;i<11;i++){const a=i*Math.PI*2/11;const r=sphere('hearth stone',stone,2.8+.71*Math.cos(a),.13,2.35+.71*Math.sin(a),.39+.05*Math.sin(i*7),.27+.05*Math.cos(i*3),.31);r.rotation.set(.2*Math.sin(i),-a,i*.13);}
+  // Dry stone well: staggered courses and an open middle. No water shader.
+  for(let row=0;row<5;row++)for(let j=0;j<14;j++){
+    const a=(j+row*.5)*Math.PI*2/14;
+    const rock=sphere('well stone',stone,-2.55+.68*Math.cos(a),.115+row*.205,5.42+.68*Math.sin(a),.34+.055*Math.sin(a*8),.235,.29);
+    rock.rotation.set(.13*Math.sin(j),-a,.24*Math.cos(j));
+  }
+  const flame=sphere('ember flame',glass,2.8,.36,2.35,.43,.74,.43);
+  // Paint a radial alpha falloff for soft billboards; additive blending adds
+  // light without leaving dark rectangles where the flame sprites overlap.
+  const sprite=new B.DynamicTexture('soft ember sprite',64,scene,false),sc=sprite.getContext(),falloff=sc.createRadialGradient(32,32,0,32,32,31);
+  falloff.addColorStop(0,'rgba(255,255,255,1)');falloff.addColorStop(.35,'rgba(255,222,149,.72)');falloff.addColorStop(1,'rgba(255,100,37,0)');sc.fillStyle=falloff;sc.fillRect(0,0,64,64);sprite.hasAlpha=true;sprite.update();
+  const sparks=new B.ParticleSystem('hearth sparks',240,scene);sparks.particleTexture=sprite;sparks.emitter=V(2.8,.24,2.35);sparks.minEmitBox=V(-.14,0,-.14);sparks.maxEmitBox=V(.14,.07,.14);sparks.direction1=V(-.31,.75,-.28);sparks.direction2=V(.28,1.35,.33);sparks.minSize=.025;sparks.maxSize=.24;sparks.minLifeTime=.36;sparks.maxLifeTime=1.25;sparks.emitRate=112;sparks.minEmitPower=.45;sparks.maxEmitPower=1.2;sparks.color1=new B.Color4(1,.43,.08,.85);sparks.color2=new B.Color4(1,.76,.31,.78);sparks.colorDead=new B.Color4(.7,.12,.02,0);sparks.blendMode=B.ParticleSystem.BLENDMODE_ADD;sparks.start();flame.visibility=.24;
+  const fire=new B.PointLight('hearth glow',V(2.8,.83,2.35),scene);fire.diffuse=color('#ff9c57');fire.range=8;
+  for(let i=0;i<3;i++){cyl('barrel',wood,3.6+i*.56,.45,4.2,.90,.47,.53);cyl('barrel hoop',stone,3.6+i*.56,.59,4.2,.055,.51,.52);}
+  box('supply crate',wood,-3.4,.26,4.1,.7,.52,.68).rotation.y=.2;
+  /** Rig two models from the same primitive recipe. The root is at foot height;
+   *  all animation is applied to the child rig, not physics or camera anchors. */
+  const skin=mat('skin','#cd9779'), hair=mat('hair','#433039'), tunic=mat('keeper','#9c6153'), coat=mat('traveler','#56848c');
+  function humanoid(name,shirt){const root=new B.TransformNode(name,scene),rig=new B.TransformNode(name+' rig',scene);rig.parent=root;
+    // Human-scale anchor: both shared rigs stand 1.75 units sole to hair.
+    // The unscaled source peaks at 1.89; scale meshes only, never movement.
+    rig.scaling.setAll(1.75/1.89);
+    box('torso',shirt,0,1.19,0,.47,.59,.27,rig);box('belt',wood,0,.94,0,.48,.085,.29,rig);
+    sphere('head',skin,0,1.66,0,.33,.39,.34,rig);sphere('hair cap',hair,0,1.78,-.028,.35,.22,.35,rig);box('nose',skin,0,1.64,.17,.075,.08,.09,rig);
+    for(const sign of [-1,1]){const x=sign*.145;box('leg',wood,x,.49,0,.18,.69,.21,rig);box('boot',hair,x,.115,.06,.2,.23,.33,rig);
+      const upper=box('upper sleeve',shirt,sign*.3,1.25,0,.15,.33,.18,rig);upper.rotation.z=sign*.16;
+      box('forearm',shirt,sign*.34,1.02,.033,.14,.24,.15,rig).rotation.x=-.17;sphere('hand',skin,sign*.34,.88,.05,.14,.17,.14,rig);}
+    return {root,rig};}
+  const npc=humanoid('village keeper',tunic), player=humanoid('traveler',coat);npc.root.position.set(-1.8,0,2.5);npc.root.rotation.y=2.7;player.root.position.set(0,0,-7);
+  const camera=new B.FreeCamera('view',V(0,1.67,-7),scene);camera.minZ=.045;camera.maxZ=1400;camera.fov=.9;
+  // Filmic post stack: ACES preserves the color of bright flame and windows;
+  // bloom is deliberately narrow, and the focus plane follows camera distance.
+  const post=new B.DefaultRenderingPipeline('dusk grade',true,scene,[camera]);
+  post.samples=1;post.fxaaEnabled=true;post.bloomEnabled=true;post.bloomThreshold=.72;post.bloomWeight=.19;post.bloomKernel=48;post.bloomScale=.5;
+  post.sharpenEnabled=true;post.sharpen.edgeAmount=.12;post.depthOfFieldEnabled=true;post.depthOfField.fStop=3.8;post.depthOfField.focalLength=38;
+  const grade=scene.imageProcessingConfiguration;grade.toneMappingEnabled=true;grade.toneMappingType=B.ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=1.09;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.35;
+  // Low mode removes the most expensive fullscreen passes and soft-shadow taps.
+  const quality=document.createElement('button');quality.textContent='Quality: High';quality.style.cssText='margin-top:7px;background:#222b40;color:#ffe2b6;border:1px solid #7c6956;border-radius:4px;padding:4px 8px';document.querySelector('aside').append(quality);
+  quality.onclick=()=>{const high=!post.depthOfFieldEnabled;post.depthOfFieldEnabled=high;post.bloomEnabled=high;shadows.usePercentageCloserFiltering=high;if(!high)shadows.usePoissonSampling=true;quality.textContent='Quality: '+(high?'High':'Low');};
+  // No Babylon camera inputs: input changes the actor heading and the camera orbit independently.
+  const residents=[[6,3,tunic],[-9,9,coat],[12,13,tunic]].map(([x,z,m],i)=>{const a=humanoid('resident '+i,m);a.root.position.set(x,ground(x,z),z);a.root.rotation.y=i*1.8;return a;});
+  let clock=.38,fast=false,nextSky=-1;
+  addEventListener('keydown',e=>{if(e.code==='KeyT'&&!e.repeat)fast=!fast;});
+  const keys=new Set(), clamp=(x,a,b)=>Math.min(b,Math.max(a,x));let yaw=0,pitch=-.035,distance=0,zoom=0,time=0;
+  canvas.addEventListener('click',()=>{const lock=canvas.requestPointerLock?.();if(lock?.catch)lock.catch(()=>{mode.textContent='Pointer lock unavailable in this browser';});});
+  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas){yaw+=e.movementX*.0024;pitch=clamp(pitch-e.movementY*.0024,-1.28,1.28);}});
+  addEventListener('keydown',e=>keys.add(e.code));addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
+  canvas.addEventListener('wheel',e=>{e.preventDefault();const unit=e.deltaMode===1?16:e.deltaMode===2?480:1;zoom=clamp(zoom+e.deltaY*unit*.014,0,19);},{passive:false});
+  /** Test the player's padded footprint in each house's local coordinates. */
+  function free(x,z){return Math.abs(x)<198&&Math.abs(z)<198&&ground(x,z)>waterY+.06&&clearForest(x,z)&&!footprints.some(b=>{const dx=x-b.x,dz=z-b.z;return Math.abs(b.c*dx-b.s*dz)<b.w+.27&&Math.abs(b.s*dx+b.c*dz)<b.d+.27;});}
+  function clearForest(x,z){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const [a,b,r] of solids.get(cell(x+i*8,z+j*8))||[])if(Math.hypot(x-a,z-b)<r+.24)return false;return true;}
+  const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u);};
+  // Thin instances share one geometry and one draw call. A slight rotation
+  // around each blade's base makes coherent gusts without moving footprints.
+  const blades=new B.Mesh('grass blades',scene),bladeData=new B.VertexData();
+  bladeData.positions=[-.035,0,0,.035,0,0,.018,.25,.065,0,0,-.042,0,0,.042,.055,.22,.012];bladeData.indices=[0,1,2,3,4,5];bladeData.normals=[];B.VertexData.ComputeNormals(bladeData.positions,bladeData.indices,bladeData.normals);bladeData.applyToMesh(blades);
+  const bladeMat=mat('meadow blades','#65704b');bladeMat.backFaceCulling=false;blades.material=bladeMat;blades.receiveShadows=true;blades.doNotSyncBoundingInfo=true;blades.alwaysSelectAsActiveMesh=true;
+  const tufts=[];for(let i=0;i<1100;i++){const x=(rand()-.5)*43,z=(rand()-.5)*40+5;if(pathDistance(x,z)<2.25||!free(x,z)||Math.hypot(x-2.8,z-2.35)<1.15)continue;const a=.42+rand()*.85;tufts.push({x,z,a,r:rand()*6.28});}
+  const matrices=new Float32Array(tufts.length*16), matrix=B.Matrix.Identity(), scaling=V(1,1,1), offset=V(0,0,0), rotation=new B.Quaternion();
+  blades.thinInstanceSetBuffer('matrix',matrices,16,false);
+  /** Five-minute solar clock; T accelerates it 24 times for inspection. */
+  function atmosphere(dt){clock=(clock+dt*(fast?24:1)/300)%1;const a=clock*2*Math.PI, altitude=Math.sin(a), day=fade((altitude+.15)/.46), sunset=1-fade(Math.abs(altitude)/.44);
+    const x=Math.cos(a)*.86,z=.34;sunDisk.position.set(x*470,altitude*470,z*470);moonDisk.position.copyFrom(sunDisk.position.scale(-1));
+    sunDisk.visibility=fade((altitude+.1)/.12);moonDisk.visibility=1-day;
+    const sign=altitude>-.08?1:-1;moonlight.direction.set(-x*sign,-Math.max(.16,Math.abs(altitude)),-z*sign);moonlight.position.copyFrom(player.root.position.subtract(moonlight.direction.scale(72)));
+    moonlight.intensity=mix(.29,2.25,day);moonlight.diffuse.set(1-.26*(1-day),.83-.26*sunset,.65+.32*(1-day)-.24*sunset);
+    sky.intensity=mix(.20,.93,day);scene.environmentIntensity=mix(.15,.42,day);scene.fogDensity=mix(.005,.0029,day);scene.fogColor.set(mix(.09,.62,day),mix(.12,.69,day),mix(.22,.73,day));
+    glass.emissiveIntensity=mix(1.6,.12,day);towerLight.intensity=mix(3,.08,day);beaconMat.emissiveIntensity=mix(2,.19,day);
+    const key=Math.floor(clock*360);if(key!==nextSky){nextSky=key;const g=ctx.createLinearGradient(0,0,0,128),rgb=(r,g,b)=>'rgb('+[r,g,b].map(Math.round).join(',')+')';
+      g.addColorStop(0,rgb(mix(9,67,day),mix(16,128,day),mix(42,190,day)));g.addColorStop(.50,rgb(mix(26,166,day)+64*sunset,mix(35,191,day)-25*sunset,mix(63,208,day)-90*sunset));g.addColorStop(1,'#344335');ctx.fillStyle=g;ctx.fillRect(0,0,4,128);skyTex.update();}
+    return day;
+  }
+  engine.runRenderLoop(()=>{
+    const dt=Math.min(engine.getDeltaTime()/1000,.04);time+=dt;const daylight=atmosphere(engine.getDeltaTime()/1000);const ease=1-Math.exp(-9*dt);
+    const pos=player.root.position, sx=Math.sin(yaw), cz=Math.cos(yaw);
+    const f=+keys.has('KeyW')-keys.has('KeyS'), r=+keys.has('KeyD')-keys.has('KeyA');
+    const speed=(keys.has('ShiftLeft')||keys.has('ShiftRight')?4.8:2.65)*dt*(.18+.82*fade((198-Math.max(Math.abs(pos.x),Math.abs(pos.z)))/11))/(Math.hypot(f,r)||1);
+    const dx=(sx*f+cz*r)*speed,dz=(cz*f-sx*r)*speed;
+    if(f||r){if(free(pos.x+dx,pos.z))pos.x+=dx;if(free(pos.x,pos.z+dz))pos.z+=dz;}
+    pos.y=ground(pos.x,pos.z);player.root.rotation.y=yaw;
+    const tx=pos.x-npc.root.position.x,tz=pos.z-npc.root.position.z;
+    if(Math.hypot(tx,tz)<4.5){const delta=Math.atan2(tx,tz)-npc.root.rotation.y;npc.root.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*ease*.48;}
+    npc.rig.position.y=.018*Math.sin(time*2);npc.rig.rotation.z=.026*Math.sin(time*1.5);
+    player.rig.position.y=(f||r)?Math.abs(Math.sin(time*9))*.07:0;
+    flame.scaling.y=.7+Math.sin(time*11)*.12+Math.sin(time*23)*.07;fire.intensity=1.8+Math.sin(time*9)*.24+Math.sin(time*17)*.17;
+    // The orbit is a camera-only read of the actor. Ease both zoom and the
+    // shoulder/overview blend; zero offset gives an actual eye-level camera.
+    distance+=(zoom-distance)*ease;if(zoom===0&&distance<.002)distance=0;
+    const shoulder=smooth(.2,3.5,distance)*(1-smooth(5,15,distance))*.63;
+    const cp=Math.cos(pitch), sp=Math.sin(pitch);
+    const eye=V(pos.x,pos.y+1.67,pos.z), forward=V(sx*cp,sp,cz*cp);
+    const high=smooth(4,19,distance), lift=distance*(.13+.62*high);
+    camera.position.copyFrom(eye.subtract(forward.scale(distance)).add(V(cz*shoulder,Math.max(.55-1.67+sp*distance,lift),-sx*shoulder)));
+    camera.position.y=Math.max(camera.position.y,ground(camera.position.x,camera.position.z)+.45);
+    camera.setTarget(eye.add(forward.scale((1-smooth(1,4,distance))*8)).add(V(sx*high*4,0,cz*high*4)));
+    player.root.getChildMeshes().forEach(m=>{m.visibility=smooth(.62,1.65,distance);});
+    const label=distance<.05?'First person':distance>11?'Valley overview':'Third person';if(mode.textContent!==label)mode.textContent=label;
+    fire.diffuse.set(1,.45+.075*Math.sin(time*5.9),.21+.05*Math.sin(time*8.1));
+    post.depthOfField.focusDistance=distance<.3?7800:Math.max(3500,(distance+2)*1050);
+    stars.forEach((star,i)=>star.visibility=(1-daylight)*(.68+.30*Math.sin(time*(.7+i%5*.17)+i*6)));
+    residents.forEach((a,i)=>{a.rig.position.y=.016*Math.sin(time*2+i);a.rig.rotation.z=.021*Math.sin(time*1.7+i);});
+    beacon.scaling.y=1.4+.17*Math.sin(time*10);
+    tufts.forEach(({x,z,a,r},i)=>{scaling.set(a,a,a);offset.set(x,ground(x,z)+.009,z);B.Quaternion.RotationYawPitchRollToRef(r,.16*Math.sin(time*1.6+x*.27+z*.33),.09*Math.cos(time*1.2+z*.41),rotation);B.Matrix.ComposeToRef(scaling,rotation,offset,matrix);matrix.copyToArray(matrices,i*16);});
+    blades.thinInstanceBufferUpdated('matrix');
+    scene.render();
+  });
+  addEventListener('resize',()=>engine.resize());
+});
+</script></html>
