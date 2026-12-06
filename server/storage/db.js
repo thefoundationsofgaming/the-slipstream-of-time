@@ -40,6 +40,7 @@ const insertAccount = db.prepare('INSERT INTO accounts (username, email, salt, h
 const getAccount = db.prepare('SELECT id, username, salt, hash FROM accounts WHERE username = ?');
 const insertCharacter = db.prepare('INSERT INTO characters (account_id, name) VALUES (?, ?)');
 const listCharacters = db.prepare('SELECT id, name, created_at, data FROM characters WHERE account_id = ? ORDER BY id');
+const deleteCharacter = db.prepare('DELETE FROM characters WHERE account_id = ? AND id = ?');
 const getCharacter = db.prepare('SELECT id, name, created_at, data FROM characters WHERE account_id = ? AND id = ?');
 const insertSession = db.prepare('INSERT INTO sessions (token, account_id) VALUES (?, ?)');
 const getSessionAccount = db.prepare('SELECT accounts.id, accounts.username FROM sessions JOIN accounts ON accounts.id = sessions.account_id WHERE sessions.token = ?');
@@ -97,6 +98,15 @@ export function createCharacter(accountId, name) {
  * @returns {object[]} Public character records.
  */
 export function listCharactersForAccount(accountId) { return listCharacters.all(accountId).map(decode); }
+
+/** Permanently delete an owned character. Revisit deletion when characters gain persistent world history.
+ * @param {number} accountId Server-resolved owner.
+ * @param {number} characterId Target character.
+ * @returns {boolean} Whether a row was deleted.
+ */
+export function deleteCharacterForAccount(accountId, characterId) {
+  return deleteCharacter.run(accountId, characterId).changes === 1;
+}
 
 /** Release the SQLite handle before test teardown deletes its temporary directory. */
 export function closeDatabase() { db.close(); }
