@@ -57,8 +57,14 @@ export async function restoreSession() {
   }
 }
 
-/** Clear this browser only; the server does not expose token revocation yet. */
+/** Request server revocation, but clear this browser immediately even when offline. */
 export function signOut() {
+  if (token) {
+    // Dispatch with the current bearer before clearing it; the title controller resets synchronously.
+    void request('signout', {}, token).catch(() => {
+      console.debug('Could not confirm server-side sign-out.');
+    });
+  }
   remember(null);
   Object.assign(state, { username: null, characters: [], chosenCharacterId: null });
 }
