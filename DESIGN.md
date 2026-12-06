@@ -67,3 +67,10 @@ The world is one object wearing many eras. Everything persists across slips: the
 - One process does both jobs at first: it serves the game over HTTPS, and it handles multiplayer account and character checks (sign-in, account validity, character ownership and validation).
 - The server is the authority. The client is never trusted to vouch for its own account or character state; every check happens server-side.
 - When the shared world grows, the live-world simulation may split into its own process while HTTPS and account checks stay where they are. Same staged philosophy as storage: seams now, upgrades later, no rewrites.
+
+## ENGINE (ruling, December 6, 2026)
+
+- The game engine for The Slipstream of Time's client is Babylon.js.
+- Why: a fully ready JavaScript engine built for the browser: rendering, scene management, input, audio, particles, a built-in GUI system, animation, glTF support, and a debugging inspector, all maintained seriously and web-first.
+- Accepted costs, eyes open: a heavier bundle than a bare renderer, and its architectural opinions must be respected rather than fought. For a standard-shaped online RPG, its opinions are mostly the ones we would hold anyway.
+- Scope of this ruling: the client only. The Node.js server ruling is untouched, and the RPG Foundation keeps its own separate law (three.js, zero dependencies); this ruling applies to The Slipstream of Time alone.
